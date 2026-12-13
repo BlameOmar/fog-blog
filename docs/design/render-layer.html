@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Render Layer — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="render-layer.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html" aria-current="page">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Render Layer</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge planned">planned</span><br><span class="updated">updated 2026-12-13</span><br>
+  HTML template DSL, Markdown-to-HTML pipeline, server-side syntax highlighting, Atom feeds, HTTP caching headers, progressive-enhancement htmx swaps, SEO metadata, and Content Security Policy (<code>Render</code> target and <code>fogblog blog</code>).</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li><code>Template</code> protocol and Swift result-builder HTML DSL (full-page shell + layout-less fragment rendering)</li>
+    <li><code>ContentRenderer</code> protocol, Markdown parser/AST pipeline, HTML sanitization, and server-side syntax highlighting</li>
+    <li>Public page renderers: home/archive feeds, subfeeds, author profiles, post pages, and <code>/search</code></li>
+    <li>Atom feed serializer (<code>/feed.atom</code>, <code>/feed/&lt;slug&gt;.atom</code>, <code>/user/&lt;username&gt;/feed.atom</code>) with RFC 5005 paging</li>
+    <li>Cache control (<code>Cache-Control</code>, <code>CDN-Cache-Control</code>, <code>ETag</code>, <code>Cache-Tag</code>, <code>Vary</code>) and Cloudflare Cache Rule requirements</li>
+    <li>SEO/social metadata (<code>og:*</code>, canonical <code>&lt;link&gt;</code>, Atom &amp; ActivityPub <code>&lt;link rel="alternate"&gt;</code>) and zero-cookie Content Security Policy</li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Zero-cookie, zero-tracking public origin:</strong> <code>fogblog blog</code> never emits <code>Set-Cookie</code>, loads no third-party scripts/fonts/stylesheets, and never logs <code>User-Agent</code> or fingerprinting request headers (client IP logging is scoped strictly to cybersecurity and configurable via <code>swift-configuration</code>).</li>
+    <li><strong>Server-side syntax highlighting:</strong> code blocks are highlighted during server rendering (not via lazy client-side JS), guaranteeing identical JS-off rendering, zero FOUC, and highlighted code inside Atom and ActivityPub HTML payloads.</li>
+    <li><strong>Split browser vs. CDN cache headers:</strong> cacheable responses pair revalidating browser headers (<code>Cache-Control: public, max-age=0, must-revalidate</code> + <code>ETag</code>) with long edge TTLs (<code>CDN-Cache-Control</code>) and <code>Cache-Tag</code> invalidation, purging the union of pre-edit and post-edit affected tags on change.</li>
+    <li><strong>Single-fragment <code>Vary: HX-Request</code> safety:</strong> any cacheable public route supporting htmx swaps emits <code>Vary: HX-Request</code> and returns at most <strong>one</strong> fragment shape per URL—never varying output on <code>HX-Target</code> or <code>HX-Source</code> without a distinct URL/query parameter.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Markdown parser &amp; server-side highlighter selection:</strong> Choose the concrete Swift Markdown parser (e.g. <code>swift-markdown</code> / <code>cmark-gfm</code> extensions for tables, footnotes, task lists, heading IDs) and the server-side syntax highlighting library (e.g. Swift tree-sitter bindings, Splash, or bundled grammar tokenizer):
+      <ul>
+        <li>Evaluate Linux container build complexity, supported language grammars, execution latency on large posts (and whether rendered HTML or tokenized AST is cached on <code>post_revision</code>), and dual CSS class output (theme-aware CSS custom properties on web pages vs. semantic <code>&lt;pre&gt;&lt;code&gt;</code> fallback in Atom/ActivityPub readers that strip <code>&lt;style&gt;</code>).</li>
+        <li>Define the raw-HTML policy in Markdown (disallow raw HTML by default vs. strict allowlist sanitizer so console previews and federated outputs remain XSS-safe).</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Edge-caching known single-tag queries (<code>/search?tag=&lt;tag&gt;</code>):</strong> Tag chips route to <code>/search?tag=&lt;tag&gt;</code> with no separate <code>/tag/...</code> URL. While free-text <code>/search?q=...</code> must send <code>Cache-Control: no-store</code>, explore making <strong>pure single-tag queries</strong> (<code>q</code> absent/empty, single <code>tag</code> parameter, and <code>&lt;tag&gt;</code> exists in Postgres) CDN-cacheable:
+      <ul>
+        <li>Emit <code>CDN-Cache-Control</code> + <code>Cache-Tag</code> (<code>tag:&lt;normalized&gt;</code>, plus cursor pagination support) when the tag exists, so clicking tag chips on popular posts achieves edge cache hits.</li>
+        <li>Keep <code>Cache-Control: no-store</code> (or short negative TTL) when <code>&lt;tag&gt;</code> does not exist or multiple arbitrary query params are passed, preventing cache-key exhaustion from random query strings.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Pagination cursors, Atom RFC 5005 paging &amp; <code>Cache-Tag</code> limits:</strong>
+      <ul>
+        <li>Specify the opaque or structured query parameter for exclusive keyset cursors (<code>(published_at, post_id) &lt; cursor</code>, e.g. <code>?before=&lt;cursor-token&gt;</code>) and ensure progressive htmx <code>"load older"</code> links use a URL/query shape that cannot collide in CDN cache with full-page or boosted navigation requests.</li>
+        <li>Specify RFC 5005 Atom <code>&lt;link rel="next"&gt;</code> / <code>&lt;link rel="first"&gt;</code> semantics (sliding cursor pages vs. stable archive pages).</li>
+        <li>Define the exact <code>Cache-Tag</code> naming grammar (<code>post:&lt;id&gt;</code>, <code>feed:home</code>, <code>author:&lt;id&gt;</code>, <code>subfeed:&lt;id&gt;</code>, <code>tag:&lt;slug&gt;</code>) and verify batch sizing against Cloudflare's max <code>Cache-Tag</code> header length and purge-API rate/tag-count limits per plan tier.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Cloudflare Cache Rule &amp; <code>Vary</code> provisioning contract:</strong> Because Cloudflare bypasses HTML caching by default and requires an explicit Cache Rule to cache HTML <em>and</em> honor <code>Vary: HX-Request</code>, specify the exact rule expressions required (and ensure <code>fogblog bootstrap</code> config output / operator docs warn that enabling <code>Cache Everything</code> <em>without</em> <code>Vary: HX-Request</code> will serve layout-less fragments to visitors).</li>
+    <li><span class="badge open">open</span> <strong>Public CSP, SEO &amp; deferred <code>schema.org/Recipe</code> seam:</strong> Define the exact <code>Content-Security-Policy</code> header for <code>fogblog blog</code> (e.g. <code>default-src 'none'</code>, self-hosted styles/scripts/images, htmx compatibility without <code>'unsafe-eval'</code> / <code>'unsafe-inline'</code>, using <code>hx-csp</code> or strict external scripts), <code>og:image</code> fallback rules when a post has no <code>hero_asset_id</code>, and how post-v1 <code>schema.org/Recipe</code> <code>&lt;script type="application/ld+json"&gt;</code> slots into <code>&lt;head&gt;</code> cleanly under CSP.</li>
+    <li><span class="badge open">open</span> <strong>Configurable security IP logging &amp; deployment-aware OOB posture:</strong> Client IP logging is required for cybersecurity (bad-actor attribution, abuse/DDoS triage, <code>fail2ban</code>), while <code>User-Agent</code> should never be logged. Specify:
+      <ul>
+        <li>The <code>swift-configuration</code> knob(s) controlling client IP inclusion in structured logs and OTLP trace attributes (e.g. <code>enabled</code>, <code>disabled</code>, or logging IPs only on rate-limit / <code>4xx</code> / security events).</li>
+        <li>Trusted-proxy CIDR validation for <code>CF-Connecting-IP</code> / <code>X-Forwarded-For</code> so attackers cannot spoof IPs in security logs.</li>
+        <li>Out-of-the-box configuration presets per deployment topology—keeping IP logging enabled by default on single-VM / self-hosted setups that rely on host logs for cyber defense, while exploring whether edge-fronted (e.g. Cloudflare WAF) templates can omit app-level visitor IPs out of the box without degrading cyber-ops visibility.</li>
+      </ul>
+    </li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

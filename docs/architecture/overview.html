@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Overview — FogBlog Architecture</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="overview.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="overview.html" aria-current="page">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="../design/index.html">Design Hub</a></li>
+    <li><a class="next" href="../design/data-model.html">Data Model</a></li>
+    <li><a class="next" href="../design/jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="../design/console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="../design/console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="../design/render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="../design/media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="../design/activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>FogBlog — Architecture Overview</h1>
+  <p class="subtitle"><span class="badge draft">draft</span><br><span class="updated">updated 2026-12-13</span></p>
+  <p>Architectural baseline for FogBlog and contract boundary for the seven downstream
+  <a href="../design/index.html">design documents</a>. Marked <span class="badge draft">draft</span>
+  until cross-cutting <span class="badge open">open</span> design questions handed off to those specs are resolved and verified.</p>
+
+  <h2 id="purpose">1. Purpose</h2>
+  <p>FogBlog is a cloud-native mini-blog: a fast, privacy-respecting public website for readers;
+  a responsive web console for bloggers and their staff; first-class syndication (Atom) and
+  federation (ActivityPub). Targeted at individuals, families, and small teams, self-hostable
+  on a single box or deployable as stateless containers on Compose, Kubernetes, or container
+  PaaS platforms.</p>
+
+  <h3>Non-goals</h3>
+  <ul>
+    <li><span class="badge never">never</span> <strong>No local comments:</strong> FogBlog does not accept, store, or moderate reader comments.</li>
+    <li><span class="badge never">never</span> <strong>No visitor tracking:</strong> no analytics beacons, third-party scripts, tracking pixels, visitor profiling, or persistent identifiers on the public origin.</li>
+    <li><span class="badge never">never</span> <strong>No multi-tenancy:</strong> one deployment serves one blog. No <code>blog_id</code> partitioning.</li>
+    <li><span class="badge never">never</span> <strong>Not a social server:</strong> ActivityPub is a publish/follow broadcast channel, not a microblogging timeline, inbox client, or reply tree.</li>
+  </ul>
+
+  <h2 id="shape">2. System shape</h2>
+  <p>One container image and one executable (<code>fogblog</code>), whose subcommands select the active process role:</p>
+
+  <table>
+    <thead><tr><th>Subcommand</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>fogblog blog</code> <em>(default)</em></td><td>Public SSR HTML, Atom feeds, <code>/search</code>, <code>/.well-known/webfinger</code>, <code>/activitypub/*</code> (when not split), and local-FS media serving (when <code>ObjectStore</code> uses local disk). Bare <code>fogblog</code> runs this role.</td></tr>
+      <tr><td><code>fogblog console</code></td><td>Authoring/admin UI: htmx HTML pages &amp; fragments, editor/island ES modules, media presign/upload routes, authenticated draft preview.</td></tr>
+      <tr><td><code>fogblog activitypub</code> <em>(optional)</em></td><td>Standalone ActivityPub HTTP service when operators split federation onto a dedicated hostname (e.g. <code>ap.example.com</code>). Disables <code>/activitypub/*</code> on <code>fogblog blog</code>; WebFinger stays on the blog hostname.</td></tr>
+      <tr><td><code>fogblog worker</code></td><td>Background job runner: ActivityPub fan-out &amp; HTTP deliveries, scheduled publishing, media validation/EXIF strip/variants, CDN cache-tag purges, outbound transactional email, and periodic GC/reaper sweeps.</td></tr>
+      <tr><td><code>fogblog migrate</code></td><td>Executes versioned, backward-compatible <code>.sql</code> migrations.</td></tr>
+      <tr><td><code>fogblog bootstrap</code></td><td>CLI provisioning: seeds initial site row + admin user (or recovery token) in Postgres, and emits config/secret templates for target deployment providers.</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Origin &amp; host isolation:</strong> In production, public traffic hits <code>blog.example.com</code>
+  and staff traffic hits <code>console.blog.example.com</code> (plus optional <code>ap.example.com</code>). Each HTTP
+  service mounts <strong>only its own route table</strong> and validates the incoming <code>Host</code> header against
+  its configured origin (returning <code>421</code>/<code>404</code> on mismatch) so a reverse-proxy or DNS misrouting
+  cannot expose <code>console</code> on the public hostname. Host validation is configurable so local development can
+  run services on localhost ports. Cloudflare (or any reverse proxy) sits in front for TLS, DNS, and edge caching;
+  Cloudflare Access on <code>console.blog.example.com</code> is optional defense-in-depth, not a substitute for
+  in-process <code>Host</code> and session enforcement.</p>
+
+  <figure>
+    <img src="../assets/diagrams/topology.svg" alt="FogBlog system topology">
+    <figcaption>System topology. Public origin sets zero cookies; sessions live strictly on the console origin; ObjectStore supports S3-compatible buckets and shared local filesystem volumes.</figcaption>
+  </figure>
+
+  <h2 id="tech">3. Technology &amp; repository layout</h2>
+  <ul>
+    <li><strong>Backend &amp; configuration:</strong> Swift 6.x + Hummingbird + <code>apple/swift-configuration</code> (<code>ConfigReader</code> with <code>SecretsSpecifier</code> redaction). <code>Package.swift</code> declares compatible semantic version ranges (avoiding exact-version diamond conflicts across SwiftNIO packages); exact versions are locked in <code>Package.resolved</code> and tested in CI against both the locked graph and latest minor releases.</li>
+    <li><strong>Database:</strong> Postgres via <strong>PostgresNIO</strong>—no ORM. SQL lives in typed repository structs with a <code>.sql</code> migration runner. Rolling deployments require expand/contract migration discipline so <code>blog</code>, <code>console</code>, and <code>worker</code> stay compatible mid-rollout.</li>
+    <li><strong>Object storage (<code>ObjectStore</code> protocol):</strong> two concrete backends—<strong>S3-compatible</strong> (Cloudflare R2, AWS S3, RustFS in Compose/self-hosted S3) for cloud/multi-node installs, and <strong>local filesystem</strong> (shared volume) for single-node self-hosters. Never a silent no-op.</li>
+    <li><strong>Transactional email (<code>Mailer</code> protocol):</strong> supports outbound HTTP email APIs (e.g. Postmark/Resend/SES) and/or SMTP, dispatched via <code>fogblog worker</code> jobs for staff invitations, password resets, and security alerts. Local/minimal installs without an email provider fall back to admin-copied one-time invite/reset URLs and <code>fogblog</code> CLI recovery.</li>
+    <li><strong>Job substrate (<code>JobQueue</code> protocol):</strong> Postgres-backed queue using short claim transactions (<code>FOR UPDATE SKIP LOCKED</code> setting a lease timestamp + <code>LISTEN/NOTIFY</code> wakeups) so database connections are <strong>never</strong> held open across external HTTP calls or CPU-heavy media transcoding; expired leases are reclaimed by a reaper. Chosen so content mutations and their side-effect jobs commit atomically in one Postgres transaction. See <a href="../design/jobs-worker.html">Jobs &amp; Worker</a>.</li>
+    <li><strong>Templating &amp; rendering:</strong> Swift result-builder HTML DSL behind a thin <code>Template</code> protocol (leaving room for file-based templates post-v1), paired with server-side Markdown parsing and <strong>server-side code syntax highlighting</strong> so highlighted code works identically with JavaScript disabled, without FOUC, and across Atom and ActivityPub outputs.</li>
+    <li><strong>Console frontend:</strong> vendored, pinned <strong>htmx 4</strong> + plain custom elements served same-origin by <code>fogblog console</code> with no JS build toolchain (<code>web/</code> holds <code>htmx.min.js</code>, hand-written ES modules, and CSS). htmx 4 uses <code>fetch()</code> and disables implicit attribute inheritance by default (<code>:inherited</code> is required on ancestor attributes). The Markdown editor is a form-associated custom element (<code>&lt;fog-editor&gt;</code>) whose backing surface (<code>contenteditable="plaintext-only"</code> overlay vs. <code>&lt;textarea&gt;</code>, with a pre-bundled CodeMirror 6 escape hatch) is gated on a 3-browser prototype spike in <a href="../design/console-ui.html">Console UI</a>.</li>
+    <li><strong>Public-site JavaScript:</strong> HTML and CSS carry 100% of reading, code highlighting, feeds, and search. Optional JS is strictly progressive enhancement (e.g., htmx <code>"load older"</code> pagination or copy-code buttons); every link and form retains a working <code>href</code>/<code>action</code>.</li>
+    <li><strong>Observability &amp; security logging:</strong> <code>swift-log</code> (structured JSON), <code>swift-metrics</code>, and <code>swift-distributed-tracing</code> (OTLP export). In dev and CI, telemetry exports to <code>grafana/otel-lgtm</code>; in production, processes export standard OTLP to the operator's collector (retention is enforced by the operator's observability backend/log driver, not inside stateless app containers). <strong>Logging posture:</strong> public and federation routes <strong>never</strong> log <code>User-Agent</code> or fingerprinting headers; client IP logging is supported for cybersecurity and bad-actor attribution (essential for single-VM self-hosters without an upstream WAF/SIEM) and controlled by a <code>swift-configuration</code> option so operators can disable app-level IP logging. <span class="badge open">open</span> Explore deployment-aware out-of-the-box presets that disable app-level IP logging where upstream edge tooling preserves cyber-ops posture (see <a href="../design/render-layer.html">Render Layer</a>).</li>
+    <li><strong>Deployment &amp; CI:</strong> multi-stage <code>buildx</code> container image; out-of-box Docker Compose stack (including Postgres, RustFS, and optional <code>otel-lgtm</code>) and baseline Kubernetes manifests. GitHub Actions runs unit, Postgres/RustFS integration, and Playwright E2E suites against a seeded Compose stack.</li>
+    <li><strong>SwiftPM package layout:</strong> single monorepo package with library targets <code>Core</code> (domain models, protocols), <code>Store</code> (PostgresNIO repositories &amp; migrations), <code>Render</code> (HTML DSL, Markdown pipeline, syntax highlighting), <code>ActivityPub</code> (federation protocol &amp; HTTP signatures), <code>Jobs</code> (queue claims, worker runtime, outbound SSRF-safe HTTP/mail clients), plus executable target <code>fogblog</code> and static assets in <code>web/</code>.</li>
+  </ul>
+
+  <h2 id="content">4. Content &amp; authoring model</h2>
+  <ul>
+    <li><strong>Formats:</strong> Markdown body source in v1 behind a <code>ContentRenderer</code> protocol (reserving an Asciidoc seam for post-v1).</li>
+    <li><strong>Canonical structured metadata (no stored front matter):</strong> title, publish/display timestamps, tags, summary, hero asset ID, kind (<code>post</code> | <code>recipe</code>), and slug live in structured Postgres columns and revision metadata snapshots. The editor buffer holds <strong>body Markdown only</strong>—front matter is neither stored nor synthesized, eliminating dual-source desync between the metadata rail and editor text (one-way front-matter extraction on paste or file import may be added purely as a client convenience in <a href="../design/console-ui.html">Console UI</a>).</li>
+    <li><strong>Working drafts vs. published revisions</strong> <span class="badge v1">v1</span>: every save records an immutable revision snapshot keyed by UUIDv7 (stored as native 16-byte <code>UUID</code> in Postgres and concisely string-encoded at URL boundaries). A post tracks its live <code>published_revision_id</code> separately from any in-progress <strong>working draft</strong>:
+      <ul>
+        <li>Public routes, Atom feeds, and the Postgres FTS index read <strong>only</strong> from <code>published_revision_id</code>.</li>
+        <li>Authors can save and autosave edits to an already-published post across multiple sessions without mutating the live article or leaking draft text into <code>/search</code>.</li>
+        <li>Clicking <strong>Publish</strong> (or <strong>Publish update</strong>) atomically advances <code>published_revision_id</code>, updates FTS, and enqueues CDN purge + ActivityPub jobs.</li>
+        <li>Optimistic concurrency (<code>baseRevision</code>) prevents silent lost updates between staff editors; details live in <a href="../design/data-model.html">Data Model</a> and <a href="../design/console-surface.html">Console Surface</a>.</li>
+      </ul>
+    </li>
+    <li><strong>Permalinks &amp; slug history:</strong> <code>/post/&lt;slug&gt;</code> resolves to the post's current <code>published_revision_id</code>. Slugs remain editable after publication: <code>post_slug</code> maps all historical slugs to a post with a partial unique index enforcing at most one canonical slug per post; retired slugs return <code>301</code> to the canonical URL and share the post's cache tag. Public per-revision URLs are <span class="badge post-v1">post-v1</span> (URL prefix <code>/post/&lt;slug&gt;/rev/&lt;id&gt;</code> reserved so slugs cannot collide).</li>
+    <li><strong>Recipes</strong> (<span class="badge post-v1">post-v1</span> UI, <span class="badge v1">v1</span> seam): <code>kind</code> distinguishes <code>post</code> vs. <code>recipe</code> (auto-tagged <code>recipe</code>); exact structured recipe schema reservation vs. post-v1 migration is tracked in <a href="../design/data-model.html">Data Model</a>.</li>
+    <li><strong>People &amp; roles</strong> <span class="badge v1">v1</span>: users have public profiles at <code>/user/&lt;username&gt;</code> and roles (<code>author</code>, <code>editor</code>, <code>admin</code>). Public self-registration is <span class="badge never">never</span> supported; new staff join only via admin-issued invitations. Solo operators never touch role management after <code>bootstrap</code>. Exact role permissions (cross-author editing, publishing, actor attribution) are flagged in <a href="../design/console-surface.html">Console Surface</a>.</li>
+    <li><strong>Tags &amp; search</strong> <span class="badge v1">v1</span>: tags have no standalone <code>/tag/...</code> route; tag chips link to <code>/search?tag=&lt;tag&gt;</code>. Search uses Postgres FTS (<code>tsvector</code> + GIN index over published content) combinable with tag filters; empty <code>q</code> + <code>tag</code> browses posts with that tag in reverse chronological order.</li>
+  </ul>
+
+  <h2 id="routes">5. Public routes</h2>
+  <table>
+    <thead><tr><th>Route</th><th>Behavior</th></tr></thead>
+    <tbody>
+      <tr><td><code>/</code></td><td>Homepage feed view (latest published posts; alias of <code>/feed/</code>)</td></tr>
+      <tr><td><code>/feed/</code> · <code>/feed.atom</code></td><td>Default site archive (HTML) and Atom feed (<code>.xml</code> <code>301</code>s to <code>.atom</code>)</td></tr>
+      <tr><td><code>/feed/&lt;slug&gt;</code> · <code>/feed/&lt;slug&gt;.atom</code></td><td>Subfeeds: saved tag include/exclude queries (<code>.xml</code> <code>301</code>s to <code>.atom</code>)</td></tr>
+      <tr><td><code>/user/&lt;username&gt;</code> · <code>/user/&lt;username&gt;/feed.atom</code></td><td>Author profile and per-author Atom feed (<code>.xml</code> <code>301</code>s to <code>.atom</code>)</td></tr>
+      <tr><td><code>/post/&lt;slug&gt;</code></td><td>Canonical post view (or <code>301</code> if <code>&lt;slug&gt;</code> is retired); <code>/post/&lt;slug&gt;/rev/*</code> reserved</td></tr>
+      <tr><td><code>/search</code></td><td>Postgres FTS (<code>?q=</code>) and/or tag filter (<code>?tag=</code>)</td></tr>
+      <tr><td><code>/.well-known/webfinger</code></td><td>Maps <code>acct:&lt;handle&gt;@&lt;blog-host&gt;</code> to ActivityPub actor URL</td></tr>
+      <tr><td><code>/activitypub/*</code></td><td>ActivityPub actors, inboxes, outboxes, objects (when not split to <code>fogblog activitypub</code>)</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Feed pagination</strong> <span class="badge v1">v1</span>: HTML archives use keyset cursor pagination
+  with a deterministic exclusive boundary (<code>(published_at, post_id) &lt; cursor</code>); Atom feeds use RFC 5005
+  paging links (<code>rel="next"</code> older-entry pages). Subfeeds are console-managed saved queries with a unique
+  slug and include/exclude tag sets; boolean semantics and cache-tag matching are tracked in
+  <a href="../design/data-model.html">Data Model</a> and <a href="../design/render-layer.html">Render Layer</a>.</p>
+
+  <h2 id="rendering">6. Rendering, htmx fragments &amp; caching</h2>
+  <ul>
+    <li><strong>Browser vs. edge cache headers:</strong> <code>fogblog blog</code> separates browser freshness from CDN edge caching. Cacheable HTML and Atom responses emit short/revalidating browser headers (<code>Cache-Control: public, max-age=0, must-revalidate</code> + <code>ETag</code>) alongside long edge TTLs (<code>CDN-Cache-Control: public, max-age=...</code>) and <code>Cache-Tag</code> headers. This prevents stale pages sticking in visitor browsers after an edit while still serving traffic from the CDN edge, and gives non-Cloudflare self-hosters accurate conditional <code>304</code> revalidation.</li>
+    <li><strong>Cache-Tag invalidation:</strong> post pages and retired-slug <code>301</code>s emit the post's cache tag; feed, author, and subfeed pages emit their collection tag. On publish, edit, slug change, or unpublish, the worker purges the <strong>union of pre-change and post-change</strong> affected tags (so removing a tag or changing an author still purges collections that previously listed the post). Note: Cloudflare does <strong>not</strong> cache HTML or partition by arbitrary <code>Vary</code> headers by default; deployments using Cloudflare edge caching require explicit Cache Rules (<code>Eligible for cache</code> + <code>Vary</code> on <code>HX-Request</code>), which <code>fogblog bootstrap</code> / deployment docs must surface clearly.</li>
+    <li><strong>Search &amp; tag-query caching:</strong> free-text <code>/search?q=...</code> emits <code>Cache-Control: no-store</code>. Whether pure single-tag queries (<code>/search?tag=&lt;known-tag&gt;</code> with no <code>q</code>) should emit <code>Cache-Tag</code> and edge-cache like subfeeds is an <span class="badge open">open</span> optimization in <a href="../design/render-layer.html">Render Layer</a>.</li>
+    <li><strong>Zero-cookie public origin:</strong> <code>fogblog blog</code> sets <strong>no cookies</strong> and loads no third-party assets. <code>localStorage</code> is untouched unless a visitor explicitly toggles a client-side preference. Deployment docs must warn Cloudflare operators to leave edge cookie/script injection features (Bot Fight <code>__cf_bm</code>, Email Address Obfuscation, Turnstile challenges on public routes) disabled to preserve zero-cookie compliance.</li>
+    <li><strong>htmx fragment contract &amp; cache safety:</strong> routes that support progressive htmx swaps inspect <code>HX-Request</code> and <strong>must</strong> emit <code>Vary: HX-Request</code>. To prevent CDN cache poisoning, a cacheable public URL may have <strong>at most one</strong> <code>HX-Request</code> fragment representation (it must never vary output silently on <code>HX-Target</code> or <code>HX-Source</code> without a distinct URL or query parameter).</li>
+    <li><strong>Authenticated preview isolation:</strong> <code>fogblog console</code> renders live and draft previews on the console origin behind session auth using the <code>Render</code> library. Because previews run on the privileged console origin, preview containers <strong>must</strong> carry <code>hx-ignore</code> (disabling htmx attribute processing inside rendered post content) alongside strict HTML/CSP rules so author-entered markup cannot trigger authenticated console requests.</li>
+  </ul>
+
+  <h2 id="media">7. Media pipeline</h2>
+  <p>Media assets are referenced by stable UUIDv7 asset IDs (concisely encoded in URLs/tokens); revision snapshots pin the assets they reference
+  (plus explicit <code>hero_asset_id</code> on posts/revisions for <code>og:image</code> and cards).</p>
+  <ol>
+    <li><strong>Staging upload:</strong> when backed by S3-compatible storage, <code>fogblog console</code> issues a short-lived presigned <code>PUT</code> URL to a <strong>private/staging prefix</strong> (requiring bucket CORS for the console origin) plus an upload-completion callback; when backed by local-filesystem <code>ObjectStore</code>, <code>fogblog console</code> accepts the authenticated upload stream directly into staging. Raw uploads are <strong>never</strong> publicly readable before EXIF/GPS stripping finishes.</li>
+    <li><strong>Validation &amp; processing (<code>fogblog worker</code>):</strong> verifies magic bytes and image dimensions, strips EXIF/GPS/XMP metadata, extracts intrinsic <code>width</code>/<code>height</code> (preventing layout shift), and transcodes responsive web renditions plus a broadly compatible fallback image.</li>
+    <li><strong>Reference tracking &amp; GC:</strong> freshly uploaded assets receive a staging grace lease so background orphan GC cannot sweep media mid-draft before a post revision is saved; once past the grace window, an asset is collected only when unreferenced by any post, working draft, or retained revision.</li>
+  </ol>
+  <p>The exact codec/animation matrix (WebP, AVIF, JPEG-XL, HEIC, GIF), responsive width breakpoints, Linux C-library
+  sandboxing/memory bounds, Markdown media reference syntax, and public serving URLs are <span class="badge open">open</span>
+  in <a href="../design/media-pipeline.html">Media Pipeline</a>.</p>
+
+  <h2 id="auth">8. Authentication, sessions &amp; authorization</h2>
+  <ul>
+    <li><strong>Console-only sessions:</strong> email + password (<code>argon2id</code>) authenticated exclusively on <code>fogblog console</code>. Server-side sessions stored in Postgres with ~12h idle expiry, rolling renewal, and <code>Secure; HttpOnly; SameSite=Lax</code> cookies (<code>__Host-</code> prefix over HTTPS). Password changes revoke all other active sessions for that user.</li>
+    <li><strong>Step-up re-authentication:</strong> destructive or high-blast-radius actions—deleting a post, changing a published slug, user/role administration, and toggling an ActivityPub actor kill-switch—require a recent password verification timestamp on the session.</li>
+    <li><strong>Dual-mode CSRF protection:</strong> all state-changing console requests enforce <code>Origin</code> / <code>Sec-Fetch-Site</code> validation plus a synchronizer CSRF token accepted via <strong>both</strong> a request header (configured once on the console shell via htmx 4's explicit <code>hx-headers:inherited</code>) and a hidden <code>&lt;input&gt;</code> field on standard <code>&lt;form&gt;</code> elements.</li>
+    <li><strong>htmx 4 status contract:</strong> because htmx 4 swaps <code>4xx</code> and <code>5xx</code> responses by default, the console shell must explicitly configure <code>hx-status</code> / <code>HX-Retarget</code> rules so <code>401</code> (expired session → <code>HX-Redirect</code> to login), <code>403</code> (step-up modal or permission banner), <code>429</code>, and <code>5xx</code> responses never morph error pages into an inline preview pane or autosave badge.</li>
+    <li><strong>Invites &amp; recovery:</strong> admins invite staff or trigger password resets via one-time, short-TTL hashed tokens delivered through <code>Mailer</code> (or copied directly / generated via <code>fogblog bootstrap</code> CLI when <code>Mailer</code> is unconfigured). TOTP and WebAuthn passkeys are <span class="badge post-v1">post-v1</span>; session schema reserves MFA state.</li>
+  </ul>
+
+  <h2 id="ap">9. ActivityPub federation</h2>
+  <p>FogBlog implements ActivityPub as a one-way publish/follow broadcast channel:</p>
+  <ul>
+    <li><strong>Distinct endpoint namespace:</strong> ActivityPub JSON-LD resources live under a dedicated URL prefix (<code>/activitypub/*</code> on <code>fogblog blog</code> by default, or on a standalone hostname via <code>fogblog activitypub</code>) rather than via <code>Accept</code> content negotiation on <code>/post/&lt;slug&gt;</code>. Object and activity IDs use opaque, non-slug identifiers so editing a post's permalink slug never breaks federated object identity. HTML post pages emit <code>&lt;link rel="alternate" type="application/activity+json"&gt;</code> for discovery.</li>
+    <li><strong>Actors &amp; <code>ActivityPubSigner</code> (no private keys in Postgres):</strong> per-author actors (with potential whole-blog or subfeed actors flagged <span class="badge open">open</span> in <a href="../design/activitypub.html">ActivityPub</a>) are discovered via <code>/.well-known/webfinger</code>. Signing and public-key advertisement sit behind an <code>ActivityPubSigner</code> protocol backed by <code>swift-configuration</code> secrets (or an external KMS signer) rather than storing private keys in Postgres—on a single-tenant server, local actors can advertise a shared deployment keypair (or overlapping active/retiring key ring during rotation) under each actor's <code>&lt;actor-id&gt;#main-key</code> fragment. Inbound mutating inbox activities verify HTTP Signatures + body digests; <code>Follow</code> and <code>Undo(Follow)</code> are processed automatically subject to site-wide and per-actor domain/actor blocklists and per-actor kill-switches.</li>
+    <li><strong>Two-stage transactional fan-out &amp; <code>sharedInbox</code>:</strong> publishing a post <strong>never</strong> inserts <em>N</em> per-follower rows inside the user-facing HTTP transaction. Instead, the publish transaction atomically updates <code>published_revision_id</code>, writes <strong><code>cdn.purge ×1</code></strong>, and writes <strong><code>ap.fanout ×1</code></strong>. <code>fogblog worker</code> claims <code>ap.fanout</code>, resolves active followers, deduplicates target endpoints by <code>endpoints.sharedInbox</code>, and enqueues bounded per-inbox delivery jobs with exponential backoff and dead-lettering.</li>
+    <li><strong>Outbound SSRF defense:</strong> every federation HTTP client (actor/key lookup and inbox delivery) resolves DNS inside a custom transport hook that blocks loopback, RFC 1918, CGNAT, IPv6 ULA/link-local, and cloud metadata (<code>169.254.169.254</code>) addresses, preventing DNS-rebinding SSRF against internal cluster services.</li>
+  </ul>
+
+  <figure>
+    <img src="../assets/diagrams/publish-fanout.svg" alt="Two-stage publish fan-out: atomic O(1) Postgres transaction followed by sharedInbox deduplication in worker">
+    <figcaption>Two-stage publish fan-out: the HTTP transaction commits O(1) rows regardless of follower count; the worker deduplicates deliveries by <code>sharedInbox</code>.</figcaption>
+  </figure>
+
+  <h2 id="config">10. Configuration, secrets &amp; onboarding</h2>
+  <ul>
+    <li><strong>Runtime config &amp; secrets (<code>swift-configuration</code>):</strong> all processes read configuration and secrets through <code>apple/swift-configuration</code> (<code>ConfigReader</code> + <code>SecretsSpecifier</code>), supporting environment variables, mounted secret files, and custom secret providers (Postgres DSN, <code>ObjectStore</code> backend &amp; credentials, <code>CachePurger</code> Cloudflare token/zone, <code>Mailer</code> credentials, <code>ActivityPubSigner</code> key material, and canonical hostnames). No unauthenticated web setup wizard is ever exposed on the network, and <strong>zero reversible secrets</strong> live in Postgres in v1.</li>
+    <li><strong><code>fogblog bootstrap</code> CLI:</strong> handles first-run database seeding (site title, initial admin account or one-time setup link) and can generate federation signing key material plus starter configuration/secret manifests (<code>.env</code>, Compose override, Kubernetes <code>Secret</code>/<code>ConfigMap</code>, or cloud secret-provider templates) tailored to the deployment target.</li>
+    <li><strong>Backups:</strong> Postgres and <code>ObjectStore</code> backup/snapshot policies are an infrastructure responsibility (managed Postgres + S3/volume backups); no custom backup scheduler lives in <code>fogblog</code>.</li>
+  </ul>
+
+  <h2 id="scope">11. v1 scope cut line</h2>
+  <ul class="scope">
+    <li class="in">Zero-cookie SSR public site, server-side syntax highlighting, and <code>Cache-Tag</code> CDN invalidation (<code>CachePurger</code>)</li>
+    <li class="in">Console (<code>fogblog console</code>): htmx 4 fragment UI, custom-element Markdown editor, working drafts on published posts, authenticated draft preview, revision diff/restore</li>
+    <li class="in">Scheduled publishing with cancellation/rescheduling</li>
+    <li class="in">Users, roles (<code>author</code>/<code>editor</code>/<code>admin</code>), step-up re-auth, <code>Mailer</code>-backed invites/resets with CLI/link fallback, and <code>fogblog bootstrap</code></li>
+    <li class="in">Media pipeline: S3-compatible + local-FS <code>ObjectStore</code>, private staging, EXIF/GPS stripping, responsive variants, revision-pinned asset GC</li>
+    <li class="in">Atom feeds (default, per-author, subfeeds) with RFC 5005 paging + cursor-paginated HTML archives</li>
+    <li class="in">Postgres FTS search + <code>/search?tag=</code> browsing</li>
+    <li class="in">ActivityPub publish/follow federation (<code>sharedInbox</code> fan-out, HTTP signatures, blocklists, kill-switch, optional standalone <code>fogblog activitypub</code>)</li>
+    <li class="in">Structured observability (<code>swift-log</code>, <code>swift-metrics</code>, OTLP tracing; <code>otel-lgtm</code> in dev/CI) with zero <code>User-Agent</code> logging and configurable client-IP security logging</li>
+    <li class="in">Multi-stage container image, Compose + baseline K8s manifests, GitHub Actions CI + Playwright E2E</li>
+    <li class="out">Recipe authoring UI and <code>schema.org/Recipe</code> JSON-LD presentation (<code>kind</code> column reserved)</li>
+    <li class="out">Asciidoc renderer (behind <code>ContentRenderer</code>)</li>
+    <li class="out">Public revision permalinks (<code>/post/&lt;slug&gt;/rev/&lt;id&gt;</code> URL space reserved)</li>
+    <li class="out">TOTP and WebAuthn passkey MFA</li>
+    <li class="out">Webmentions, email newsletters, and file-based HTML template themes</li>
+    <li class="never">Local reader comments · visitor tracking/analytics · multi-tenancy (<code>blog_id</code>) · social-network ActivityPub (replies/Notes timelines)</li>
+  </ul>
+</main>
+</div>
+</body>
+</html>

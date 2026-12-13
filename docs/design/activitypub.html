@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ActivityPub — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="activitypub.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html" aria-current="page">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>ActivityPub</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge planned">planned</span><br><span class="updated">updated 2026-12-13</span><br>
+  ActivityPub federation protocol, actor topology, WebFinger discovery, object representation, inbox/outbox state machines, HTTP Signatures, and moderation controls (<code>ActivityPub</code> target, <code>fogblog blog</code>, optional <code>fogblog activitypub</code>, and <code>fogblog worker</code>).</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li>WebFinger (<code>/.well-known/webfinger</code>) discovery on the public blog domain</li>
+    <li>Actor JSON-LD documents, inbox/outbox collections, <code>sharedInbox</code> support, and key rotation</li>
+    <li>Outbound activity construction, <code>ap.fanout</code> <code>sharedInbox</code> deduplication, and signed <code>ap.deliver</code> worker execution</li>
+    <li>Inbound activity signature verification (<code>Follow</code>, <code>Undo</code>, <code>Delete</code> actor cleanup) and replay/idempotency protection</li>
+    <li>Moderation controls: site-wide and per-actor domain/actor blocklists, plus per-actor kill-switches</li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Publish/follow broadcast only:</strong> FogBlog does not ingest, store, or display remote replies (<code>inReplyTo</code>), likes, or boosts. Unhandled inbound activity types are ignored cleanly (<code>202 Accepted</code> or <code>200 OK</code> after signature/blocklist checks as appropriate) without creating social-server moderation burden.</li>
+    <li><strong>Dedicated endpoint prefix &amp; opaque object IDs:</strong> ActivityPub JSON-LD resources live under <code>/activitypub/*</code> on <code>fogblog blog</code> by default, or on a dedicated hostname served by <code>fogblog activitypub</code> (which disables <code>/activitypub/*</code> on <code>fogblog blog</code> while keeping WebFinger on the blog handle domain). Object IDs use immutable concisely encoded UUIDv7s rather than mutable post slugs.</li>
+    <li><strong>Two-stage asynchronous fan-out:</strong> publishing commits a single <code>ap.fanout</code> job; the worker deduplicates follower targets by <code>endpoints.sharedInbox</code> before enqueuing per-inbox HTTP deliveries.</li>
+    <li><strong><code>ActivityPubSigner</code> (no private keys in Postgres) &amp; SSRF-hardened fetches:</strong> signing and public-key advertisement sit behind an <code>ActivityPubSigner</code> protocol backed by <code>swift-configuration</code> secrets (or external KMS), keeping private keys out of Postgres; all remote actor/key fetches and inbox POSTs pass through the outbound SSRF IP filter.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Actor topology — per-author + whole-blog &amp; subfeed actors:</strong> Overview commits to per-author actors (<code>@&lt;username&gt;@&lt;blog-host&gt;</code>), and readers often also want to follow an <strong>entire multi-author blog</strong> (<code>@blog@...</code>) or a <strong>topic subfeed</strong> (<code>@&lt;subfeed&gt;@...</code>):
+      <ul>
+        <li>Evaluate how whole-blog and subfeed actors should work in ActivityPub: <code>Application</code> / <code>Service</code> actor publishing <code>Announce</code> boosts of the author's object (preserving author attribution and allowing Mastodon to deduplicate when a reader follows both the author and the blog) vs. <code>Group</code> actor (FEP-1b12) vs. direct <code>Create</code> from a blog actor.</li>
+        <li>Define handle namespace rules so usernames, subfeed slugs, and a site-wide blog handle cannot collide in WebFinger (<code>acct:&lt;handle&gt;@&lt;blog-host&gt;</code>).</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Object representation (<code>Article</code> vs. <code>Note</code> teaser) across Fediverse clients:</strong>
+      <ul>
+        <li>Mastodon currently renders incoming <code>Article</code> objects as a title/summary link card pointing back to <code>/post/&lt;slug&gt;</code>, whereas it renders <code>Note</code> objects inline in timelines (and other servers like Pleroma, Akkoma, Misskey, and Read.as handle <code>Article</code> HTML differently).</li>
+        <li>Decide whether FogBlog federates canonical <code>Article</code> objects (driving readers to the SSR blog post with full typography and syntax highlighting, attaching <code>hero_asset_id</code> as <code>image</code>), <code>Note</code> announcements with summary + permalink, or makes representation configurable per blog/subfeed.</li>
+        <li>Specify HTML subsetting for federated <code>content</code> (expanding relative/asset URLs to absolute HTTPS fallback images and stripping interactive attributes).</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Post &amp; actor lifecycle state machine (<code>Update</code>, <code>Delete</code>, kill-switch):</strong>
+      <ul>
+        <li><strong>Edits:</strong> when <code>published_revision_id</code> advances on an already-published post, emit signed <code>Update</code> activities to followers (<code>updated</code> timestamp).</li>
+        <li><strong>Unpublish vs. permanent delete:</strong> decide whether unpublishing a post back to <code>draft</code> federates <code>Delete</code> (leaving a <code>410 Gone</code> <code>Tombstone</code> at the AP object URL—and if republished later, whether it gets a fresh AP object ID since remote servers cache <code>Tombstone</code> permanently).</li>
+        <li><strong>Kill-switch semantics:</strong> clarify what toggling an actor's kill-switch does. Sending <code>Delete(Actor)</code> across the Fediverse causes Mastodon to <strong>permanently and irreversibly</strong> purge the actor and all follower relationships; a reversible pause/disable switch must instead halt outbound fan-out and reject inbound <code>Follow</code>s (<code>403</code>/<code>404</code>) without sending <code>Delete(Actor)</code>, reserving <code>Delete(Actor)</code> for explicit permanent actor removal.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>URL paste-into-search discovery without content negotiation:</strong> Overview avoids <code>Accept: application/activity+json</code> negotiation on <code>/post/&lt;slug&gt;</code> (which would require <code>Vary: Accept</code> on Cloudflare HTML cache). Verify how Mastodon and major Fediverse servers behave when a user pastes <code>https://blog.example.com/post/harbour-lights</code> into search:
+      <ul>
+        <li>Test whether <code>&lt;link rel="alternate" type="application/activity+json" href="..."&gt;</code> on <code>/post/&lt;slug&gt;</code> is followed by Mastodon's search resolver, or whether <code>fogblog blog</code> needs a narrow Cloudflare/origin rule redirecting <code>Accept: application/activity+json</code> (<code>302</code> to <code>/activitypub/objects/&lt;id&gt;</code>, cached separately or bypassed only for AP MIME types).</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong><code>ActivityPubSigner</code> key topology, rotation &amp; KMS/secret backends:</strong>
+      <ul>
+        <li><strong>Shared deployment keypair vs. derived per-actor keys:</strong> Fediverse verifiers (including Mastodon) require each actor JSON document to publish its key under <code>&lt;actor-id&gt;#main-key</code> with <code>owner</code>/<code>controller</code> equal to <code>&lt;actor-id&gt;</code>, <strong>not</strong> that distinct actors on the same single-tenant server have distinct public-key bytes. Sharing one RSA deployment keypair from <code>swift-configuration</code> across local actors (authors, blog/subfeeds, and the instance actor) avoids storing keys in Postgres, allows runtime author/subfeed creation with zero secret re-provisioning, and avoids expensive runtime RSA key generation. Verify whether any target Fediverse implementation breaks on shared <code>publicKeyPem</code>, and whether Ed25519 <code>Multikey</code> entries (<code>assertionMethod</code>, FEP-521a) should also be advertised (either shared or deterministically derived per actor via <code>HKDF-SHA256(seed, actorId)</code>).</li>
+        <li><strong>Zero-downtime key rotation:</strong> replacing an actor's key in one step causes Mastodon to treat it as a potential identity takeover (<code>RefollowWorker</code>). Specify a 2-key ring in <code>swift-configuration</code> (<code>active</code> + optional <code>retiring</code> key) plus an <code>Update(Actor)</code> broadcast job so old and new keys overlap cleanly during rotation, and evaluate whether <code>ActivityPubSigner</code> needs async signing hooks so cloud KMS <code>Sign</code> APIs slot in without exposing private key bytes to app memory.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>HTTP Signatures (<code>draft-cavage</code> vs. RFC 9421) &amp; Authorized Fetch:</strong>
+      <ul>
+        <li>Specify exact outbound/inbound signature header coverage (<code>(request-target)</code>, <code>host</code>, <code>date</code>, <code>digest</code> SHA-256 on POST bodies for <code>draft-cavage</code> RSA, plus RFC 9421 HTTP Message Signatures).</li>
+        <li>Support <strong>Authorized Fetch (Secure Mode)</strong>: remote instances with Authorized Fetch enabled reject unsigned <code>GET</code> requests when FogBlog fetches an actor document to verify an inbound <code>Follow</code>. Specify a dedicated instance-level signing actor (e.g. <code>/activitypub/instance-actor</code>) used to sign all outbound actor/key <code>GET</code> fetches without causing recursive verification loops.</li>
+        <li>Specify remote actor public-key cache TTLs and single-refetch-on-mismatch behavior (handling remote key rotation safely with rate limits).</li>
+      </ul>
+    </li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

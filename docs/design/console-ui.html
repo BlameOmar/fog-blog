@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console UI — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="console-ui.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html" aria-current="page">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Console UI</h1>
+  <p class="subtitle"><span class="badge draft">draft</span><br><span class="updated">updated 2026-12-13</span><br>
+  Information architecture, screen wireframes, and the <code>&lt;fog-editor&gt;</code> custom-element specification for <code>fogblog console</code> (<code>web/</code> static assets + server-rendered fragments).</p>
+
+  <h2 id="authoring-sketch">Authoring screen — first IA sketch</h2>
+  <p>The primary authoring workspace pairs a structured metadata &amp; revision rail on the left,
+  the body Markdown editor in the center, and a server-rendered live preview on the right, with
+  working-draft save and publish controls in the top action bar.</p>
+
+  <figure>
+    <img src="../assets/diagrams/console-authoring.svg" alt="Console authoring screen wireframe: metadata rail, body-only fog-editor custom element, and isolated server-rendered preview">
+    <figcaption>Authoring workspace IA: canonical metadata rail, <code>&lt;fog-editor hx-morph-skip&gt;</code> body Markdown editor, and production <code>Render</code> preview isolated inside <code>hx-ignore</code>.</figcaption>
+  </figure>
+
+  <p>Key architectural bindings reflected in the wireframe:</p>
+  <ul>
+    <li><strong>Body-only Markdown:</strong> structured metadata (<code>title</code>, <code>slug</code>, <code>date</code> with explicit timezone, <code>tags</code>, <code>kind</code>, <code>summary</code>, <code>hero</code>) lives exclusively in the rail; the editor buffer holds Markdown body prose only.</li>
+    <li><strong>Working draft vs. Publish:</strong> <strong>Save draft</strong> persists an unpublished revision / working draft without altering the live post; <strong>Publish ▾</strong> (publish now, publish update, schedule, or unpublish) advances <code>published_revision_id</code> and triggers CDN purge + ActivityPub fan-out.</li>
+    <li><strong>Isolated production preview:</strong> the preview pane is rendered by <code>fogblog console</code> using the production <code>Render</code> pipeline (including server-side syntax highlighting) inside an <code>hx-ignore</code> container so post content cannot execute htmx requests on the console origin. The <code>media://m-01J…</code> token in the wireframe is an illustrative placeholder pending <a href="media-pipeline.html">Media Pipeline</a>.</li>
+  </ul>
+
+  <h2 id="editor-architecture">Editor architecture (<code>&lt;fog-editor&gt;</code>)</h2>
+  <p><span class="badge draft">draft</span> <em>gated on 3-browser prototype spike · updated 2026-12-13</em></p>
+  <p><code>&lt;fog-editor&gt;</code> is a dependency-free, form-associated custom element
+  (<code>static formAssociated = true</code> via <code>ElementInternals</code>, with synced
+  <code>&lt;input type="hidden"&gt;</code> fallback) marked with <code>hx-morph-skip</code> so outer
+  htmx morph swaps never clobber caret position or native undo history. Because it participates natively
+  in <code>&lt;form&gt;</code> serialization, exposes a <code>.value</code> getter/setter, and dispatches
+  standard bubbling <code>input</code> events on every text mutation, htmx triggers such as
+  <code>hx-trigger="input changed delay:400ms"</code> work uniformly across typing, paste, spellcheck
+  replacement, drag-and-drop media insertion, and toolbar actions.</p>
+
+  <h3>Backing surface candidates (evaluated in prototype spike)</h3>
+  <ol>
+    <li><strong>Candidate A — <code>plaintext-only</code> + syntax-highlight mirror overlay (leading proposal):</strong> <code>&lt;div contenteditable="plaintext-only" role="textbox" aria-multiline="true"&gt;</code> layered over an inert <code>&lt;pre&gt;</code> highlight mirror. Retains browser-owned text layout, native spellcheck squiggles, IME composition, native find, and screen-reader semantics while adding syntax coloring. Requires Chrome/Edge 121+, Safari 17+, Firefox 136+ (feature-detected).</li>
+    <li><strong>Candidate B — enhanced <code>&lt;textarea&gt;</code> custom element (low-risk fallback):</strong> native <code>&lt;textarea&gt;</code> wrapped by <code>&lt;fog-editor&gt;</code> providing the exact same toolbar, keyboard shortcuts, list/quote continuation, paste auto-linking, drag-and-drop media uploads, and 400ms server-rendered preview—dropping only in-buffer Markdown token coloring if overlay lockstep proves brittle across engines or zoom levels.</li>
+    <li><strong>Escape hatch — pre-bundled CodeMirror 6:</strong> single vendored ESM bundle parked strictly for post-spike adoption only if a Tier-3 capability becomes a hard requirement.</li>
+  </ol>
+
+  <h3>Named constraints for Candidate A (overlay model)</h3>
+  <p>Violating any of these breaks caret/mirror alignment; they are hard requirements for Candidate A:</p>
+  <ol>
+    <li><strong>Flat-text DOM &amp; mirror-only newline shim.</strong> Pressing Enter must never insert <code>&lt;div&gt;</code> or <code>&lt;br&gt;</code> nodes: intercept <code>beforeinput</code> for <strong>both</strong> <code>insertLineBreak</code> and <code>insertParagraph</code> (Chromium/WebKit fire <code>insertLineBreak</code> in <code>plaintext-only</code>; Gecko historically differed between the two) and insert a literal <code>"\n"</code> inside a <code>white-space: pre-wrap</code> container. The trailing-<code>"\n"</code> height shim (<code>"\u200B"</code>) is appended <strong>only inside the inert <code>&lt;pre&gt;</code> mirror</strong>, never inside the editable DOM or serialized <code>.value</code>.</li>
+    <li><strong>Equal-advance typography.</strong> The mirror <code>&lt;pre inert aria-hidden="true"&gt;</code> sits at <code>inset: 0</code> behind the transparent-text editor inside <strong>one shared scroll container</strong> (zero scroll-sync JS). Both layers enforce identical box metrics, monospace font stack, <code>font-variant-ligatures: none; font-kerning: none; font-feature-settings: normal</code>, <strong>and identical <code>font-size</code>, <code>font-weight</code>, and <code>font-style</code> on every token</strong>—syntax highlighting uses foreground color, subtle background tint, and underline decorations only, because bold/italic glyph width changes break soft-wrap lockstep.</li>
+    <li><strong>Focus-restored <code>insertText</code> for native undo.</strong> Programmatic mutations (toolbar toggles, list continuation, drop-inserted media tokens, search-and-replace) explicitly restore focus and selection range inside the editor host before calling <code>document.execCommand("insertText", false, text)</code> (with InputEvent/range fallback if an engine deprecates <code>execCommand</code>), preserving native <code>Cmd/Ctrl-Z</code> undo coalescing.</li>
+  </ol>
+
+  <h3>Feature tiers</h3>
+  <table>
+    <thead><tr><th>Tier</th><th>Capabilities</th><th>Cost basis</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Tier 1 — Core</strong></td>
+        <td>Form-associated <code>&lt;fog-editor hx-morph-skip&gt;</code>; line-state Markdown colorizer (~300–400 LOC JS, color-only tokens, if Candidate A passes spike); live server preview (<code>input changed delay:400ms</code> → <code>Render</code> pipeline); working-draft autosave + explicit save with <code>baseRevision</code> (<code>409</code> conflict fragment); unsaved-changes guard (<code>beforeunload</code> + <code>htmx:confirm</code>); word/char/reading-time counts; paste URL over selection → <code>[text](url)</code>; list/quote continuation (<code>-</code>, <code>1.</code>, <code>&gt;</code>); <code>Cmd/Ctrl-B/I/E/K</code> wrap toggles; <code>Tab</code> indent (with keyboard escape hatch <code>Esc</code> / <code>Ctrl-M</code> so keyboard-only users are never focus-trapped); drag/drop media upload insertion</td>
+        <td>Native browser editing + htmx fragments</td>
+      </tr>
+      <tr>
+        <td><strong>Tier 2 — Polish</strong></td>
+        <td>In-editor search &amp; replace bar; auto-paired brackets/backticks around selections; Markdown table column padding helper; heading-anchor scroll sync between editor and preview</td>
+        <td>Plain-text selection math</td>
+      </tr>
+      <tr>
+        <td><strong>Tier 3 — Out of scope</strong></td>
+        <td>Inline WYSIWYG mark hiding; multi-caret / rectangular selection; soft-wrapped line-number gutter; collaborative CRDT editing; &gt;10k-line incremental DOM virtualization</td>
+        <td>Triggers CodeMirror 6 escape hatch if ever required</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 id="open">Open design questions &amp; prototype gates</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Editor prototype spike (Candidate A vs. Candidate B):</strong> Before building console screens, validate a standalone <code>&lt;fog-editor&gt;</code> prototype across Chrome, Safari, and Firefox on macOS/iOS/Windows/Linux:
+      <ul>
+        <li>Enter, paste (CRLF normalization), and undo/redo fidelity under <code>insertLineBreak</code> / <code>insertParagraph</code> interception.</li>
+        <li>Caret and selection-band lockstep on mixed ASCII + CJK + emoji + long unwrapped URLs at 100%, 125%, 150%, and 200% browser zoom.</li>
+        <li>Japanese/Chinese IME composition with live mirror updates mid-composition.</li>
+        <li>Keyboard accessibility (<code>Tab</code> indent vs. <code>Esc</code> focus-escape + screen-reader announcement under VoiceOver/NVDA).</li>
+      </ul>
+      If any gate fails cleanly, select Candidate B (<code>&lt;textarea&gt;</code> backing) or CM6 rather than shipping fragile browser-specific shims.
+    </li>
+    <li><span class="badge open">open</span> <strong>Session-expiry &amp; network-loss buffer protection:</strong> If a staff user's 12h session expires or network drops while typing, background autosave/preview requests will return <code>401</code> or network error. Design client-side draft buffering (<code>sessionStorage</code> / <code>IndexedDB</code> keyed by post ID + revision, or inline modal re-auth without page reload) so in-memory prose is never lost on auth timeout.</li>
+    <li><span class="badge open">open</span> <strong>One-way front-matter paste/import helper:</strong> Since FogBlog does not store front matter in Markdown bodies, decide whether pasting or dropping a <code>.md</code> file starting with a YAML <code>---</code> block should offer a one-click prompt to populate empty metadata rail fields (<code>title</code>, <code>date</code>, <code>tags</code>, <code>summary</code>) and strip the front-matter block from the body.</li>
+    <li><span class="badge open">open</span> <strong>Remaining console screen wireframes:</strong> Only the authoring screen has an IA sketch so far. Wireframes and fragment swap maps are still needed for:
+      <ul>
+        <li><strong>Posts index:</strong> status badges distinguishing <code>Published</code>, <code>Published + unpublished draft</code>, <code>Scheduled</code>, and <code>Draft</code>.</li>
+        <li><strong>Revisions &amp; <code>409</code> conflict resolution:</strong> side-by-side metadata + Markdown diff and one-click restore / merge-conflict recovery.</li>
+        <li><strong>Media library:</strong> upload progress, <code>worker</code> transcoding state (<code>Processing…</code> → <code>Ready</code> / <code>Failed</code>), alt-text defaults, and usage references.</li>
+        <li><strong>Subfeeds, Team/Invites, Federation moderation &amp; Jobs/DLQ views:</strong> including the step-up password modal flow.</li>
+      </ul>
+    </li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

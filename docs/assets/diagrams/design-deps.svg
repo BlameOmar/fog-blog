@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 326" role="img" aria-label="Subsystem design dependency order">
+  <style>
+    :root {
+      --bg: #f4faff;
+      --base1: #e6f3fe;
+      --base3: #c3dbe2;
+      --fg: #191b1d;
+      --muted: #63676a;
+      --accent-2: #007389;
+      --accent-2-tint: rgba(0, 115, 137, 0.10);
+      --violet: #7e2e7f;
+      --violet-tint: rgba(126, 46, 127, 0.10);
+      --grid: rgba(25, 27, 29, 0.05);
+      --frame: rgba(99, 103, 106, 0.30);
+      --edge: rgba(99, 103, 106, 0.65);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1215;
+        --base1: #141e26;
+        --base3: #263c42;
+        --fg: #e4e6e9;
+        --muted: #979a9d;
+        --accent-2: #00c5e9;
+        --accent-2-tint: rgba(0, 197, 233, 0.14);
+        --violet: #e598e4;
+        --violet-tint: rgba(229, 152, 228, 0.12);
+        --grid: rgba(228, 230, 233, 0.05);
+        --frame: rgba(151, 154, 157, 0.25);
+        --edge: rgba(151, 154, 157, 0.65);
+      }
+    }
+    svg {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    text { fill: var(--fg); }
+    .plate { fill: var(--bg); }
+    .grid-line { fill: none; stroke: var(--grid); stroke-width: 1; }
+    .ah { fill: var(--muted); }
+    .box { fill: var(--base1); stroke: var(--base3); stroke-width: 1.25; }
+    .box-next { fill: var(--accent-2-tint); stroke: var(--accent-2); stroke-width: 1.25; }
+    .box-draft { fill: var(--violet-tint); stroke: var(--violet); stroke-width: 1.25; }
+    .box-plan { fill: var(--bg); stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 5 3; }
+    .lbl { font-size: 13.5px; font-weight: 600; letter-spacing: .02em; }
+    .sub { font-size: 11px; fill: var(--muted); }
+    .edge { stroke: var(--edge); stroke-width: 1.5; fill: none; }
+    .frame { fill: none; stroke: var(--frame); stroke-width: 1; }
+  </style>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+      <path class="grid-line" d="M25,0 H0 V25"/>
+    </pattern>
+    <marker id="ahd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="plate" width="980" height="326"/>
+  <rect width="980" height="326" fill="url(#grid)"/>
+  <rect class="frame" x="8" y="8" width="964" height="310"/>
+
+  <!-- Wave 0: Overview -->
+  <rect class="box-draft" rx="8" x="28" y="124" width="170" height="68"/>
+  <text class="lbl" x="113" y="154" text-anchor="middle">Architecture Overview</text>
+  <text class="sub" x="113" y="172" text-anchor="middle">draft baseline</text>
+
+  <!-- Wave 1: Foundations -->
+  <rect class="box-next" rx="8" x="264" y="48" width="170" height="64"/>
+  <text class="lbl" x="349" y="76" text-anchor="middle">Data Model</text>
+  <text class="sub" x="349" y="94" text-anchor="middle">brief · next (Store)</text>
+
+  <rect class="box-next" rx="8" x="264" y="200" width="170" height="64"/>
+  <text class="lbl" x="349" y="228" text-anchor="middle">Jobs &amp; Worker</text>
+  <text class="sub" x="349" y="246" text-anchor="middle">brief · next (Jobs)</text>
+
+  <!-- Wave 2: HTTP and Render contracts -->
+  <rect class="box-next" rx="8" x="512" y="48" width="170" height="64"/>
+  <text class="lbl" x="597" y="76" text-anchor="middle">Console Surface</text>
+  <text class="sub" x="597" y="94" text-anchor="middle">brief · next (console)</text>
+
+  <rect class="box-plan" rx="8" x="512" y="200" width="170" height="64"/>
+  <text class="lbl" x="597" y="228" text-anchor="middle">Render Layer</text>
+  <text class="sub" x="597" y="246" text-anchor="middle">brief · planned (Render)</text>
+
+  <!-- Wave 3: UI, Media, AP -->
+  <rect class="box-draft" rx="8" x="766" y="24" width="186" height="64"/>
+  <text class="lbl" x="859" y="52" text-anchor="middle">Console UI</text>
+  <text class="sub" x="859" y="70" text-anchor="middle">draft (web/ + mockups)</text>
+
+  <rect class="box-plan" rx="8" x="766" y="124" width="186" height="64"/>
+  <text class="lbl" x="859" y="152" text-anchor="middle">Media Pipeline</text>
+  <text class="sub" x="859" y="170" text-anchor="middle">brief · planned</text>
+
+  <rect class="box-plan" rx="8" x="766" y="224" width="186" height="64"/>
+  <text class="lbl" x="859" y="252" text-anchor="middle">ActivityPub</text>
+  <text class="sub" x="859" y="270" text-anchor="middle">brief · planned (ActivityPub)</text>
+
+  <!-- Edges: Wave 0 -> Wave 1 -->
+  <path class="edge" d="M198,144 C228,132 234,86 264,80" marker-end="url(#ahd)"/>
+  <path class="edge" d="M198,172 C228,184 234,226 264,232" marker-end="url(#ahd)"/>
+
+  <!-- Edges: Wave 1 -> Wave 2 (DM exits ordered top-to-bottom: CS, MP, AP, RL) -->
+  <path class="edge" d="M434,64 L512,64" marker-end="url(#ahd)"/>
+  <path class="edge" d="M434,212 C470,186 476,112 512,96" marker-end="url(#ahd)"/>
+  <path class="edge" d="M434,104 C470,122 476,196 512,216" marker-end="url(#ahd)"/>
+
+  <!-- Edges: Wave 2 -> Wave 3 -->
+  <path class="edge" d="M682,74 C716,66 732,58 766,56" marker-end="url(#ahd)"/>
+  <path class="edge" d="M682,220 C716,208 732,180 766,174" marker-end="url(#ahd)"/>
+  <path class="edge" d="M682,248 C716,252 732,256 766,258" marker-end="url(#ahd)"/>
+
+  <!-- Skip edges: Wave 1 -> Wave 3 routed cleanly through corridors -->
+  <path class="edge" d="M434,78 C468,84 472,138 504,138 L692,138 C724,138 734,140 766,140" marker-end="url(#ahd)"/>
+  <path class="edge" d="M434,92 C466,102 472,158 504,158 L692,158 C726,158 734,234 766,240" marker-end="url(#ahd)"/>
+  <path class="edge" d="M434,230 C466,222 472,178 504,178 L692,178 C724,178 734,160 766,158" marker-end="url(#ahd)"/>
+  <path class="edge" d="M434,252 C464,262 470,294 504,294 L692,294 C726,294 734,274 766,272" marker-end="url(#ahd)"/>
+</svg>

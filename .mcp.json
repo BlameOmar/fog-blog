@@ -1,0 +1,45 @@
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest"
+      ]
+    },
+    "chrome-devtools-headless": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest",
+        "--isolated",
+        "--headless"
+      ]
+    },
+    "firefox-devtools": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@mozilla/firefox-mcp@latest",
+        "--profile-path",
+        ".private/firefox-mcp/developer",
+        "--tool-preset",
+        "developer"
+      ]
+    },
+    "firefox-devtools-headless": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@mozilla/firefox-mcp@latest",
+        "--profile-path",
+        ".private/firefox-mcp/headless",
+        "--headless",
+        "--viewport",
+        "1280x720",
+        "--tool-preset",
+        "developer"
+      ]
+    }
+  }
+}

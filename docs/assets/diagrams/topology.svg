@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 572" role="img" aria-label="FogBlog system topology">
+  <style>
+    :root {
+      --bg: #f4faff;
+      --base1: #e6f3fe;
+      --base2: #d8edf3;
+      --base3: #c3dbe2;
+      --fg: #191b1d;
+      --muted: #63676a;
+      --accent: #4f5ed0;
+      --accent-tint: rgba(79, 94, 208, 0.10);
+      --ok: #006b27;
+      --ok-tint: rgba(0, 107, 39, 0.08);
+      --grid: rgba(25, 27, 29, 0.05);
+      --frame: rgba(99, 103, 106, 0.30);
+      --edge: rgba(99, 103, 106, 0.65);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1215;
+        --base1: #141e26;
+        --base2: #18292e;
+        --base3: #263c42;
+        --fg: #e4e6e9;
+        --muted: #979a9d;
+        --accent: #97abff;
+        --accent-tint: rgba(151, 171, 255, 0.14);
+        --ok: #6dd17f;
+        --ok-tint: rgba(109, 209, 127, 0.10);
+        --grid: rgba(228, 230, 233, 0.05);
+        --frame: rgba(151, 154, 157, 0.25);
+        --edge: rgba(151, 154, 157, 0.65);
+      }
+    }
+    svg {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    text { fill: var(--fg); }
+    .plate { fill: var(--bg); }
+    .grid-line { fill: none; stroke: var(--grid); stroke-width: 1; }
+    .ah { fill: var(--muted); }
+    .box { fill: var(--base1); stroke: var(--base3); stroke-width: 1.25; }
+    .box-opt { fill: var(--bg); stroke: var(--base3); stroke-width: 1.25; stroke-dasharray: 5 3; }
+    .box-accent { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.25; }
+    .box-store { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.25; }
+    .box-ext { fill: var(--bg); stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 3; }
+    .container { fill: var(--base2); fill-opacity: .38; stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 6 4; }
+    .lbl { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+    .sub { font-size: 11.5px; fill: var(--muted); }
+    .cap { font-size: 12px; fill: var(--muted); font-style: italic; }
+    .edge { stroke: var(--edge); stroke-width: 1.5; fill: none; }
+    .edge-strong { stroke: var(--fg); stroke-opacity: .82; stroke-width: 1.75; fill: none; }
+    .edge-dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+    .elbl { font-size: 11px; fill: var(--muted); }
+    .pill { fill: var(--bg); opacity: .94; }
+    .frame { fill: none; stroke: var(--frame); stroke-width: 1; }
+  </style>
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path class="grid-line" d="M28,0 H0 V28"/>
+    </pattern>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+
+  <!-- backdrop plate -->
+  <rect class="plate" width="980" height="572"/>
+  <rect width="980" height="572" fill="url(#grid)"/>
+  <rect class="frame" x="8" y="8" width="964" height="556"/>
+
+  <!-- external actors -->
+  <rect class="box" rx="8" x="24" y="64" width="156" height="68"/>
+  <text class="lbl" x="102" y="92" text-anchor="middle">Authors &amp; staff</text>
+  <text class="sub" x="102" y="110" text-anchor="middle">browser (console)</text>
+
+  <rect class="box" rx="8" x="24" y="168" width="156" height="68"/>
+  <text class="lbl" x="102" y="196" text-anchor="middle">Readers</text>
+  <text class="sub" x="102" y="214" text-anchor="middle">browsers · feed apps</text>
+
+  <rect class="box-ext" rx="8" x="24" y="446" width="156" height="70"/>
+  <text class="lbl" x="102" y="476" text-anchor="middle">Fediverse</text>
+  <text class="sub" x="102" y="494" text-anchor="middle">Mastodon et al.</text>
+
+  <!-- edge / proxy -->
+  <rect class="box-accent" rx="8" x="246" y="106" width="182" height="128"/>
+  <text class="lbl" x="337" y="136" text-anchor="middle">Cloudflare / proxy</text>
+  <text class="sub" x="337" y="156" text-anchor="middle">TLS · DNS · reverse proxy</text>
+  <text class="sub" x="337" y="173" text-anchor="middle">HTML &amp; Atom edge cache</text>
+  <text class="sub" x="337" y="190" text-anchor="middle">Cache-Tag + Vary rules</text>
+  <text class="sub" x="337" y="207" text-anchor="middle">optional console Access</text>
+
+  <!-- fogblog binary roles -->
+  <rect class="container" rx="10" x="502" y="52" width="234" height="404"/>
+  <text class="cap" x="619" y="72" text-anchor="middle">one image · one binary: fogblog</text>
+
+  <rect class="box" rx="8" x="520" y="86" width="198" height="68"/>
+  <text class="lbl" x="619" y="114" text-anchor="middle">fogblog blog</text>
+  <text class="sub" x="619" y="132" text-anchor="middle">SSR · Atom · WebFinger · AP</text>
+
+  <rect class="box" rx="8" x="520" y="172" width="198" height="68"/>
+  <text class="lbl" x="619" y="200" text-anchor="middle">fogblog console</text>
+  <text class="sub" x="619" y="218" text-anchor="middle">htmx · preview · upload/presign</text>
+
+  <rect class="box-opt" rx="8" x="520" y="258" width="198" height="68"/>
+  <text class="lbl" x="619" y="284" text-anchor="middle">fogblog activitypub</text>
+  <text class="sub" x="619" y="302" text-anchor="middle">(optional) split AP hostname</text>
+
+  <rect class="box" rx="8" x="520" y="344" width="198" height="92"/>
+  <text class="lbl" x="619" y="372" text-anchor="middle">fogblog worker</text>
+  <text class="sub" x="619" y="390" text-anchor="middle">AP fan-out · media · schedules</text>
+  <text class="sub" x="619" y="407" text-anchor="middle">CDN purges · email · GC</text>
+
+  <!-- stores and external providers -->
+  <rect class="box-store" rx="8" x="808" y="64" width="148" height="98"/>
+  <text class="lbl" x="882" y="94" text-anchor="middle">ObjectStore</text>
+  <text class="sub" x="882" y="113" text-anchor="middle">S3-compatible (R2/RustFS)</text>
+  <text class="sub" x="882" y="129" text-anchor="middle">or shared local FS</text>
+
+  <rect class="box-store" rx="8" x="808" y="200" width="148" height="114"/>
+  <text class="lbl" x="882" y="230" text-anchor="middle">Postgres</text>
+  <text class="sub" x="882" y="249" text-anchor="middle">posts · revisions · FTS</text>
+  <text class="sub" x="882" y="265" text-anchor="middle">users · sessions · AP</text>
+  <text class="sub" x="882" y="281" text-anchor="middle">lease-based job queue</text>
+
+  <rect class="box-ext" rx="8" x="808" y="354" width="148" height="72"/>
+  <text class="lbl" x="882" y="382" text-anchor="middle">Mailer</text>
+  <text class="sub" x="882" y="400" text-anchor="middle">HTTP API / SMTP</text>
+
+  <!-- ingress edges -->
+  <path class="edge-strong" d="M180,104 C212,104 214,142 246,146" marker-end="url(#ah2)"/>
+  <path class="edge-strong" d="M180,202 C212,202 214,178 246,178" marker-end="url(#ah2)"/>
+
+  <!-- proxy -> fogblog roles -->
+  <path class="edge-strong" d="M428,136 C462,130 482,120 520,120" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="448" y="106" width="44" height="15"/>
+  <text class="elbl" x="470" y="117" text-anchor="middle">blog.…</text>
+
+  <path class="edge-strong" d="M428,176 C462,188 482,204 520,206" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="441" y="176" width="58" height="15"/>
+  <text class="elbl" x="470" y="187" text-anchor="middle">console.…</text>
+
+  <path class="edge-dash" d="M416,234 C446,272 478,290 520,292" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="438" y="274" width="60" height="15"/>
+  <text class="elbl" x="468" y="285" text-anchor="middle">ap.… (opt)</text>
+
+  <!-- direct presigned S3 upload routed cleanly across top corridor -->
+  <path class="edge-dash" d="M102,64 C102,26 165,24 230,24 L720,24 C775,24 780,78 808,82" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="342" y="16" width="256" height="15"/>
+  <text class="elbl" x="470" y="27" text-anchor="middle">presigned PUT (S3) · local FS streams via console</text>
+
+  <!-- object store edges (ordered cleanly top-to-bottom from blog, console, worker) -->
+  <path class="edge-dash" d="M718,108 L808,104" marker-end="url(#ah2)"/>
+  <path class="edge-dash" d="M718,192 C760,180 772,130 808,124" marker-end="url(#ah2)"/>
+  <path class="edge" d="M718,362 C766,336 778,162 808,144" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="760" y="168" width="46" height="15"/>
+  <text class="elbl" x="783" y="179" text-anchor="middle">variants</text>
+
+  <!-- postgres edges (ordered cleanly top-to-bottom from blog, console, activitypub, worker) -->
+  <path class="edge" d="M718,134 C762,146 774,212 808,218" marker-end="url(#ah2)"/>
+  <path class="edge" d="M718,218 C758,224 772,240 808,242" marker-end="url(#ah2)"/>
+  <path class="edge-dash" d="M718,292 C758,288 772,270 808,266" marker-end="url(#ah2)"/>
+  <path class="edge" d="M718,382 C762,366 778,302 808,292" marker-end="url(#ah2)"/>
+
+  <!-- worker -> mailer -->
+  <path class="edge-dash" d="M718,402 C758,402 772,390 808,390" marker-end="url(#ah2)"/>
+
+  <!-- worker -> cloudflare purge -->
+  <path class="edge-dash" d="M520,390 C425,390 368,314 352,234" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="364" y="328" width="90" height="15"/>
+  <text class="elbl" x="409" y="339" text-anchor="middle">Cache-Tag purge</text>
+
+  <!-- fediverse inbound and outbound -->
+  <path class="edge" d="M180,464 C242,412 276,316 298,234" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="180" y="362" width="114" height="15"/>
+  <text class="elbl" x="237" y="373" text-anchor="middle">inbox POST · AP GET</text>
+
+  <path class="edge" d="M619,436 C619,516 395,516 180,498" marker-end="url(#ah2)"/>
+  <rect class="pill" rx="3" x="284" y="497" width="236" height="15"/>
+  <text class="elbl" x="402" y="508" text-anchor="middle">signed AP delivery (sharedInbox + SSRF guard)</text>
+</svg>

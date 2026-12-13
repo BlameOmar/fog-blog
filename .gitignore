@@ -1,0 +1,38 @@
+# Developers can stash whatever they like here.
+/.private/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build directories
+/.build/
+/[Bb]uild/
+/[Bb]uild-*/
+
+# Swift Package Manager / Xcode
+/Packages
+xcuserdata/
+DerivedData/
+.swiftpm/configuration/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+
+# macOS
+.DS_Store
+.localized
+.LSOverride
+
+# Windows
+## Windows thumbnail cache files
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+
+## Dump file
+*.stackdump
+
+## Folder config file
+[Dd]esktop.ini

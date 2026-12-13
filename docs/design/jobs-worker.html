@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs &amp; Worker — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="jobs-worker.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html" aria-current="page">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Jobs &amp; Worker</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge next">next</span><br><span class="updated">updated 2026-12-13</span><br>
+  Transactional background job queue, lease/reaper semantics, concurrency isolation, outbound SSRF-hardened HTTP client, and <code>Mailer</code> execution (<code>Jobs</code> target and <code>fogblog worker</code>).</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li><code>JobQueue</code> protocol and Postgres implementation (<code>SKIP LOCKED</code> + <code>LISTEN/NOTIFY</code>)</li>
+    <li>Lease claiming, heartbeats, crash recovery, idempotency keys, and dead-letter queue (DLQ)</li>
+    <li>Queue lanes / concurrency limits across heterogeneous workloads:
+      <ul>
+        <li><code>post.publish_scheduled</code> — scheduled post activation</li>
+        <li><code>cdn.purge</code> — <code>CachePurger</code> tag invalidation batches</li>
+        <li><code>ap.fanout</code> — follower resolution &amp; <code>sharedInbox</code> deduplication</li>
+        <li><code>ap.deliver</code> — signed HTTP delivery to remote Fediverse inboxes</li>
+        <li><code>media.process</code> — upload validation, EXIF/GPS strip, variant transcoding</li>
+        <li><code>mail.send</code> — outbound transactional email (<code>Mailer</code> invites, resets, security notices)</li>
+        <li><code>gc.sweep</code> — orphan media cleanup, expired sessions/tokens, stale job leases</li>
+      </ul>
+    </li>
+    <li>Outbound network safety (SSRF transport filter, timeouts, per-domain circuit breaking)</li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Short-transaction lease claims:</strong> workers <strong>never</strong> hold an open Postgres transaction or connection while executing network I/O or media CPU work. Claiming a job updates a row's status and <code>locked_until</code> lease timestamp inside a sub-millisecond <code>FOR UPDATE SKIP LOCKED</code> transaction and releases the connection immediately; completion or failure runs in a separate short transaction.</li>
+    <li><strong>Two-stage ActivityPub fan-out:</strong> user-facing publish transactions enqueue <strong>one</strong> <code>ap.fanout</code> job and <strong>one</strong> <code>cdn.purge</code> job—never <em>N</em> follower rows synchronously.</li>
+    <li><strong>Mandatory SSRF transport guard:</strong> outbound HTTP requests to untrusted or federated URLs enforce DNS-resolved IP filtering (blocking loopback, RFC 1918, CGNAT, link-local, IPv6 ULA, and <code>169.254.169.254</code> metadata endpoints) at connection time to prevent DNS rebinding.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Lease duration, heartbeats &amp; idempotency:</strong> Define per-queue lease timeouts (e.g. 30s for HTTP calls vs. several minutes or periodic heartbeat extensions for heavy <code>media.process</code> jobs) and what prevents duplicate side effects if a stalled worker wakes up after the reaper reassigns its lease (fencing tokens / <code>attempt</code> counters on completion updates, plus idempotent job payloads).</li>
+    <li><span class="badge open">open</span> <strong>Workload isolation &amp; head-of-line blocking:</strong> A single FIFO worker pool would allow 5,000 retrying <code>ap.deliver</code> jobs or 4 concurrent image transcodes to delay sub-second <code>cdn.purge</code>, <code>mail.send</code>, or <code>post.publish_scheduled</code> execution. Design per-lane concurrency caps (especially bounding <code>media.process</code> concurrency to container CPU/RAM limits) and weighted/priority polling across lanes.</li>
+    <li><span class="badge open">open</span> <strong>Scheduled-post state coordination:</strong> When a post is scheduled for time <em>T</em>, define how rescheduling to <em>T′</em>, editing the scheduled working draft prior to <em>T</em>, or cancelling back to <code>draft</code> interacts with queued <code>post.publish_scheduled</code> jobs (e.g. unique active job key per <code>post_id</code> vs. worker polling <code>post.scheduled_for &lt;= now()</code> under row lock and validating expected state/revision before firing the publish transaction).</li>
+    <li><span class="badge open">open</span> <strong>Retry budgets, dead-lettering &amp; remote-domain circuit breaking:</strong> Fediverse instances go offline for days or vanish permanently. Specify retry schedules (exponential backoff + jitter, max attempts/age before moving to DLQ or auto-pruning dead followers), per-domain rate/concurrency limits, and domain-level circuit breakers so one dead remote host with 200 followers does not waste thousands of HTTP timeouts.</li>
+    <li><span class="badge open">open</span> <strong><code>Mailer</code> provider adapters &amp; failure handling:</strong> Overview §3/§8 commits to outbound transactional email behind <code>Mailer</code> (with CLI/link fallback when unconfigured). Decide which concrete adapters ship in v1 (generic HTTP webhook/API adapter + Postmark/Resend/SES presets vs. SwiftNIO SMTP client, or both), configuration shape, and how permanent delivery failures surface to admins in Console.</li>
+    <li><span class="badge open">open</span> <strong><code>LISTEN/NOTIFY</code> reconnection &amp; fallback polling:</strong> Postgres <code>LISTEN</code> requires a dedicated persistent connection separate from the transactional query pool and silently drops notifications across connection resets. Specify the reconnect + baseline poll interval (e.g. 1–5s jittered fallback poll) so no job can strand when a <code>NOTIFY</code> is missed.</li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

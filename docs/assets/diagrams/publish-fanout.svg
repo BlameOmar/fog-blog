@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 320" role="img" aria-label="Two-stage publish fan-out transaction">
+  <style>
+    :root {
+      --bg: #f4faff;
+      --base1: #e6f3fe;
+      --base3: #c3dbe2;
+      --fg: #191b1d;
+      --muted: #63676a;
+      --accent: #4f5ed0;
+      --accent-tint: rgba(79, 94, 208, 0.10);
+      --ok: #006b27;
+      --ok-tint: rgba(0, 107, 39, 0.08);
+      --grid: rgba(25, 27, 29, 0.05);
+      --frame: rgba(99, 103, 106, 0.30);
+      --edge: rgba(99, 103, 106, 0.65);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1215;
+        --base1: #141e26;
+        --base3: #263c42;
+        --fg: #e4e6e9;
+        --muted: #979a9d;
+        --accent: #97abff;
+        --accent-tint: rgba(151, 171, 255, 0.14);
+        --ok: #6dd17f;
+        --ok-tint: rgba(109, 209, 127, 0.10);
+        --grid: rgba(228, 230, 233, 0.05);
+        --frame: rgba(151, 154, 157, 0.25);
+        --edge: rgba(151, 154, 157, 0.65);
+      }
+    }
+    svg {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    text { fill: var(--fg); }
+    .plate { fill: var(--bg); }
+    .grid-line { fill: none; stroke: var(--grid); stroke-width: 1; }
+    .ah { fill: var(--muted); }
+    .box { fill: var(--base1); stroke: var(--base3); stroke-width: 1.25; }
+    .box-accent { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.25; }
+    .box-store { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.25; }
+    .box-ext { fill: var(--bg); stroke: var(--edge); stroke-width: 1.25; stroke-dasharray: 4 3; }
+    .lbl { font-size: 13.5px; font-weight: 600; letter-spacing: .02em; }
+    .sub { font-size: 11.5px; fill: var(--muted); }
+    .edge { stroke: var(--edge); stroke-width: 1.5; fill: none; }
+    .edge-strong { stroke: var(--fg); stroke-opacity: .82; stroke-width: 1.75; fill: none; }
+    .elbl { font-size: 11px; fill: var(--muted); }
+    .frame { fill: none; stroke: var(--frame); stroke-width: 1; }
+  </style>
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+      <path class="grid-line" d="M25,0 H0 V25"/>
+    </pattern>
+    <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="plate" width="980" height="320"/>
+  <rect width="980" height="320" fill="url(#grid)"/>
+  <rect class="frame" x="8" y="8" width="964" height="304"/>
+
+  <!-- Author publish action -->
+  <rect class="box" rx="8" x="20" y="114" width="152" height="78"/>
+  <text class="lbl" x="96" y="146" text-anchor="middle">Author publishes</text>
+  <text class="sub" x="96" y="165" text-anchor="middle">console POST (htmx)</text>
+
+  <!-- Atomic Postgres TX -->
+  <rect class="box-store" rx="8" x="218" y="30" width="252" height="186"/>
+  <text class="lbl" x="344" y="58" text-anchor="middle">ONE Postgres transaction</text>
+  <text class="sub" x="344" y="82" text-anchor="middle">1. write revision snapshot (UUIDv7)</text>
+  <text class="sub" x="344" y="101" text-anchor="middle">2. advance published_revision_id + FTS</text>
+  <text class="sub" x="344" y="120" text-anchor="middle">3. enqueue · cdn.purge ×1 (tag union)</text>
+  <text class="sub" x="344" y="139" text-anchor="middle">4. enqueue · ap.fanout ×1</text>
+  <text class="sub" x="344" y="172" text-anchor="middle">O(1) commit — never N follower rows</text>
+  <text class="sub" x="344" y="190" text-anchor="middle">inside the HTTP request</text>
+
+  <!-- Scheduled note -->
+  <rect class="box-ext" rx="8" x="218" y="232" width="252" height="60"/>
+  <text class="sub" x="344" y="253" text-anchor="middle" font-weight="600">Scheduled posts</text>
+  <text class="sub" x="344" y="270" text-anchor="middle">scheduled_for + cancellable schedule job</text>
+  <text class="sub" x="344" y="284" text-anchor="middle">executes publish tx above when due</text>
+
+  <!-- Worker stage -->
+  <rect class="box" rx="8" x="524" y="102" width="194" height="104"/>
+  <text class="lbl" x="621" y="132" text-anchor="middle">fogblog worker</text>
+  <text class="sub" x="621" y="151" text-anchor="middle">short lease claim (no held DB tx)</text>
+  <text class="sub" x="621" y="168" text-anchor="middle">sharedInbox dedupe: M ≪ N jobs</text>
+  <text class="sub" x="621" y="185" text-anchor="middle">SSRF guard · backoff · DLQ</text>
+
+  <!-- Downstream effects -->
+  <rect class="box-ext" rx="8" x="776" y="28" width="182" height="58"/>
+  <text class="lbl" x="867" y="52" text-anchor="middle">Feed readers</text>
+  <text class="sub" x="867" y="70" text-anchor="middle">poll Atom after edge purge</text>
+
+  <rect class="box-accent" rx="8" x="776" y="114" width="182" height="68"/>
+  <text class="lbl" x="867" y="142" text-anchor="middle">Cloudflare / CDN</text>
+  <text class="sub" x="867" y="161" text-anchor="middle">pre ∪ post Cache-Tag purge</text>
+
+  <rect class="box-ext" rx="8" x="776" y="210" width="182" height="78"/>
+  <text class="lbl" x="867" y="238" text-anchor="middle">Unique remote inboxes</text>
+  <text class="sub" x="867" y="256" text-anchor="middle">ap.deliver ×M (sharedInbox)</text>
+  <text class="sub" x="867" y="272" text-anchor="middle">signed HTTP POST</text>
+
+  <!-- Edges -->
+  <path class="edge-strong" d="M172,153 C194,153 198,125 218,125" marker-end="url(#ah3)"/>
+  <path class="edge-strong" d="M470,125 C494,125 502,153 524,153" marker-end="url(#ah3)"/>
+  <path class="edge" d="M718,144 C744,144 756,148 776,148" marker-end="url(#ah3)"/>
+  <path class="edge" d="M718,174 C746,204 756,238 776,246" marker-end="url(#ah3)"/>
+  <path class="edge" style="stroke-dasharray: 5 4;" d="M867,86 L867,114" marker-end="url(#ah3)"/>
+  <text class="elbl" x="875" y="104">poll</text>
+</svg>

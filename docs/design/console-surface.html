@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console Surface — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="console-surface.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html" aria-current="page">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Console Surface</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge next">next</span><br><span class="updated">updated 2026-12-13</span><br>
+  HTTP route inventory, htmx 4 fragment &amp; error contracts, role-based access control (RBAC), authentication/CSRF/step-up middleware, and upload endpoints for <code>fogblog console</code>.</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li>Complete route table for <code>fogblog console</code>: auth, post list, draft editor, live preview, revision history/diff/restore, media library &amp; upload/presign, subfeed management, team &amp; invitations, federation blocklists/kill-switches, and job/DLQ operational views</li>
+    <li>htmx 4 request/response contract: full-page shell vs. <code>HX-Request</code> fragments, <code>&lt;hx-partial&gt;</code> multi-region updates, and <code>hx-status</code> / <code>HX-Retarget</code> / <code>HX-Redirect</code> behavior</li>
+    <li>Session lifecycle, dual-mode CSRF validation (<code>hx-headers:inherited</code> + hidden <code>&lt;input&gt;</code>), login rate limiting, and step-up password verification flow</li>
+    <li>RBAC enforcement matrix across <code>author</code>, <code>editor</code>, and <code>admin</code></li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Strict origin &amp; <code>Host</code> isolation:</strong> <code>fogblog console</code> serves only console routes on its configured hostname (<code>console.blog.example.com</code> in prod), rejecting mismatched <code>Host</code> headers; session cookies use <code>Secure; HttpOnly; SameSite=Lax</code> (<code>__Host-</code> prefix on HTTPS) and never scope to the parent blog domain.</li>
+    <li><strong>Explicit htmx 4 inheritance &amp; CSRF:</strong> htmx 4 does not inherit attributes implicitly. Shell-level headers must use <code>hx-headers:inherited</code>, and every mutating route must also accept a hidden form CSRF field plus check <code>Origin</code> / <code>Sec-Fetch-Site</code> so non-htmx <code>&lt;form&gt;</code> submissions work identically.</li>
+    <li><strong>Explicit non-2xx swap control:</strong> htmx 4 swaps <code>4xx</code>/<code>5xx</code> responses by default. Console routes and templates must explicitly govern non-2xx targets so auth/server errors never swap into inline preview or status fragments.</li>
+    <li><strong>Preview isolation:</strong> draft and live preview responses rendered on <code>fogblog console</code> are wrapped in an <code>hx-ignore</code> boundary with strict sanitization/CSP so post markup cannot issue authenticated console requests.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Route &amp; fragment inventory:</strong> Enumerate every console URL, HTTP method, expected swap target, and <code>&lt;hx-partial&gt;</code> side-band update (e.g., updating <code>"Saved just now"</code>, the revision list, and <code>baseRevision</code> hidden state in one save response without resetting editor caret/undo state). Verify when <code>HX-Request</code> vs. <code>HX-Request-Type</code> (<code>"full"</code> vs. <code>"partial"</code>) distinguishes top-level boosted navigation from local panel swaps.</li>
+    <li><span class="badge open">open</span> <strong>Non-2xx error &amp; session-expiry UX contract:</strong> Define exact status codes and htmx headers for every failure class:
+      <ul>
+        <li><code>401 Unauthorized</code> (session expired mid-edit): returning <code>HX-Redirect: /login</code> on a background autosave or preview request would wipe unsaved editor buffer text unless handled cleanly (e.g. modal re-login prompt or client draft preservation—coordinate with <a href="console-ui.html">Console UI</a>).</li>
+        <li><code>403 Forbidden</code> (missing role vs. expired step-up window): how step-up challenge prompts in-place (<code>HX-Retarget</code> modal) and replays or resumes the gated action.</li>
+        <li><code>409 Conflict</code> (<code>baseRevision</code> mismatch): fragment format returning remote vs. local diff options without clobbering the author's buffer.</li>
+        <li><code>422 Unprocessable Entity</code>: field-level metadata rail validation errors.</li>
+        <li><code>429</code> / <code>5xx</code> (including reverse-proxy HTML 502/503 pages): preventing raw proxy error documents from swapping into page regions (<code>hx-status:5xx</code> / <code>htmx:response:error</code> banner handler).</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>RBAC permission matrix &amp; cross-author attribution:</strong> Define exact permissions for <code>author</code>, <code>editor</code>, and <code>admin</code>:
+      <ul>
+        <li>Can an <code>author</code> publish and schedule their own posts directly, or only save working drafts?</li>
+        <li>When an <code>editor</code> or <code>admin</code> edits and publishes an update to another author's post, does the post keep its original author (and sign ActivityPub <code>Update</code> via the original author's actor), or support co-authors / editor attribution?</li>
+        <li>Who can create/edit subfeeds, manage shared Media Library assets, view dead-lettered jobs, or edit per-author vs. site-wide ActivityPub blocklists?</li>
+        <li>What is the offboarding lifecycle when an admin deactivates or deletes a staff user who owns published posts and an active ActivityPub actor?</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Backend-agnostic upload contract (<code>ObjectStore</code> S3 vs. local FS):</strong> Overview §3 supports both S3-compatible storage (presigned direct <code>PUT</code>) and local-filesystem storage (no external S3 endpoint). Design a unified upload protocol between the upload custom element and <code>fogblog console</code>—e.g., <code>POST /media/uploads</code> returning <code>{ assetId, uploadUrl, method, headers, completeUrl }</code> where <code>uploadUrl</code> points either to presigned S3 or to an authenticated console <code>PUT /media/uploads/&lt;id&gt;/blob</code> endpoint, followed by a completion <code>POST</code> that enqueues <code>media.process</code> and returns an HTML fragment for the media rail.</li>
+    <li><span class="badge open">open</span> <strong>Login rate-limiting &amp; brute-force protection:</strong> Specify how login, step-up, and password-reset endpoints rate-limit abusive traffic (in-memory token bucket per process vs. Postgres failure counters per account, avoiding account-lockout DoS against known admin emails, and safely extracting client IP behind Cloudflare / trusted proxies on <code>fogblog console</code> without trusting spoofed <code>X-Forwarded-For</code> headers).</li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary — FogBlog</title>
+<link rel="stylesheet" href="assets/docs.css">
+<meta name="dcterms.source" content="glossary.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="design/index.html">Design Hub</a></li>
+    <li><a class="next" href="design/data-model.html">Data Model</a></li>
+    <li><a class="next" href="design/jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="design/console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="design/console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="design/render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="design/media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="design/activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="glossary.html" aria-current="page">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Glossary</h1>
+  <p class="subtitle"><span class="badge living">living</span><br><span class="updated">updated 2026-12-13</span></p>
+  <p>Shared vocabulary across the FogBlog documentation. Check here when a term or badge feels
+  ambiguous, and keep usage consistent across Markdown and HTML siblings.</p>
+
+  <h2>Badge vocabulary</h2>
+  <p>Badges mark four distinct dimensions. Each renders in HTML with a matching CSS class
+  (<code>badge draft</code>, <code>badge open</code>, …).</p>
+
+  <h3>Document status — maturity of an existing file</h3>
+  <p>Set in a document's own header; every badge here describes a file that exists on disk.</p>
+  <dl class="tabular">
+    <dt><span class="badge brief">brief</span></dt>
+    <dd>Scope, architectural invariants, and <span class="badge open">open</span> design questions/risks are captured, but the detailed specification has not been written yet.</dd>
+    <dt><span class="badge draft">draft</span></dt>
+    <dd>Substantive design exists, including concrete proposals or mockups, but one or more <span class="badge open">open</span> questions, spikes, or downstream contracts remain unresolved.</dd>
+    <dt><span class="badge settled">settled</span></dt>
+    <dd>Scope and decisions fixed; <strong>zero</strong> unresolved <span class="badge open">open</span> questions remain in the document, and any cross-cutting assumptions have been validated against downstream designs.</dd>
+    <dt><span class="badge living">living</span></dt>
+    <dd>Reference or index page continuously updated as decisions and terms evolve (e.g., this Glossary, Documentation Home, Design Hub).</dd>
+    <dt><span class="badge superseded">superseded</span></dt>
+    <dd>Replaced by a newer document or decision; retained for historical context.</dd>
+  </dl>
+
+  <h3>Work queue — sequencing on hub cards and navigation</h3>
+  <p>Used on hub cards and sidebar links alongside <span class="badge brief">brief</span> documents to show design priority.</p>
+  <dl class="tabular">
+    <dt><span class="badge next">next</span></dt>
+    <dd>Queued for the immediate design pass (<code>Data Model</code>, <code>Jobs &amp; Worker</code>, <code>Console Surface</code>).</dd>
+    <dt><span class="badge planned">planned</span></dt>
+    <dd>Backlog after foundation contracts land (<code>Render Layer</code>, <code>Media Pipeline</code>, <code>ActivityPub</code>).</dd>
+  </dl>
+
+  <h3>Scope markers — release cut line</h3>
+  <dl class="tabular">
+    <dt><span class="badge v1">v1</span></dt>
+    <dd>Ships in the initial release.</dd>
+    <dt><span class="badge deferred">deferred</span></dt>
+    <dd>Intentionally postponed beyond v1 (rendered as <span class="badge post-v1">post-v1</span> while v1 is in flight), with extension seams preserved where noted.</dd>
+    <dt><span class="badge never">never</span></dt>
+    <dd>Permanently out of scope; recorded explicitly to prevent scope creep or relitigation.</dd>
+  </dl>
+
+  <h3>Question marker</h3>
+  <dl class="tabular">
+    <dt><span class="badge open">open</span></dt>
+    <dd>An unresolved design question, prototype gate, or risk flagged inline so it remains greppable in source. Do not remove an <span class="badge open">open</span> tag until the concrete tradeoff is decided and recorded in prose.</dd>
+  </dl>
+
+  <h2>Services &amp; commands</h2>
+
+  <h3>Services</h3>
+  <dl>
+    <dt><code>blog</code> service</dt>
+    <dd><code>fogblog blog</code> — default HTTP service: zero-cookie SSR public HTML, Atom feeds, search, WebFinger (<code>/.well-known/webfinger</code>), local-filesystem media serving (when local <code>ObjectStore</code> is configured), and <code>/activitypub/*</code> endpoints (unless split to <code>fogblog activitypub</code>).</dd>
+    <dt><code>console</code> service</dt>
+    <dd><code>fogblog console</code> — authenticated authoring/admin HTTP service on its own origin: htmx HTML fragments and full pages, custom-element static assets, media presign/upload endpoints, and authenticated draft-preview rendering.</dd>
+    <dt><code>activitypub</code> service</dt>
+    <dd><code>fogblog activitypub</code> — optional standalone HTTP service for deployments hosting ActivityPub endpoints on a dedicated hostname (e.g. <code>ap.example.com</code>). When enabled, <code>/activitypub/*</code> routes are disabled on <code>fogblog blog</code>, while WebFinger remains on the public blog origin.</dd>
+    <dt><code>worker</code> service</dt>
+    <dd><code>fogblog worker</code> — background job processor draining Postgres queues: ActivityPub fan-out and HTTP deliveries, scheduled publishing, media validation/EXIF stripping/variant transcoding, CDN cache-tag purges, outbound transactional email, and orphan/expired-row cleanup.</dd>
+  </dl>
+
+  <h3>Commands</h3>
+  <dl>
+    <dt><code>fogblog</code> executable</dt>
+    <dd>Single Swift binary and container entrypoint; subcommands select an HTTP service role, the worker, or an operational CLI command.</dd>
+    <dt><code>migrate</code> command</dt>
+    <dd><code>fogblog migrate</code> — runs versioned, forward-compatible <code>.sql</code> database migrations.</dd>
+    <dt><code>bootstrap</code> command</dt>
+    <dd><code>fogblog bootstrap</code> — CLI provisioning tool: seeds initial site settings and the first admin account (or generates emergency admin invite/reset links) in Postgres, and optionally emits deployment config/secret templates for Compose, Kubernetes, or cloud secret providers.</dd>
+  </dl>
+
+  <h2>Technology</h2>
+  <dl>
+    <dt>ActivityPub</dt>
+    <dd>W3C federation protocol used as a publish/follow channel (signed outbound activities, verified inbound HTTP signatures, WebFinger discovery, <code>sharedInbox</code> delivery deduplication).</dd>
+    <dt>ActivityPubSigner</dt>
+    <dd>Protocol abstracting federation private-key signing and public-key advertisement; backed by <code>swift-configuration</code> secrets (or external KMS) so private keys never need to live in Postgres.</dd>
+    <dt>Atom</dt>
+    <dd>RFC 4287 syndication feed format (with RFC 5005 paging links) served at <code>/feed.atom</code>, <code>/feed/&lt;slug&gt;.atom</code>, and <code>/user/&lt;username&gt;/feed.atom</code> (<code>.xml</code> aliases <code>301</code> to <code>.atom</code>).</dd>
+    <dt>CachePurger</dt>
+    <dd>Protocol abstracting edge cache invalidation by cache tag (Cloudflare implementation in cloud deployments; no-op implementation when running without a tag-aware CDN).</dd>
+    <dt>Cloudflare</dt>
+    <dd>Optional edge TLS/DNS/CDN layer providing HTML/Atom edge caching (<code>CDN-Cache-Control</code>, <code>Cache-Tag</code> purge, and <code>Vary</code> Cache Rules) plus optional edge access policies in front of the console hostname.</dd>
+    <dt>htmx</dt>
+    <dd>Vendored, pinned hypermedia library (4.x, <code>fetch()</code>-based, explicit <code>:inherited</code> attribute inheritance): drives HTML-over-HTTP interactions in <code>fogblog console</code> and progressive enhancement on <code>fogblog blog</code>.</dd>
+    <dt>Mailer</dt>
+    <dd>Protocol abstracting outbound transactional email (HTTP email APIs or SMTP, dispatched via <code>fogblog worker</code>) for staff invitations, password resets, and security notices; distinct from marketing newsletters.</dd>
+    <dt>ObjectStore</dt>
+    <dd>Protocol abstracting media blob storage with two supported backends: S3-compatible object storage (Cloudflare R2, AWS S3, RustFS) and local-filesystem storage (shared volume for single-node self-hosted installs).</dd>
+    <dt>Postgres / PostgresNIO</dt>
+    <dd>Primary relational datastore (no ORM; SQL in repository types), full-text search (<code>tsvector</code> + GIN), and transactional job queues (<code>SKIP LOCKED</code> claim leases + <code>LISTEN/NOTIFY</code> wakeups).</dd>
+    <dt>Swift / Hummingbird</dt>
+    <dd>Backend language (Swift 6.x) and lightweight async HTTP server framework.</dd>
+    <dt>Swift Configuration</dt>
+    <dd><code>apple/swift-configuration</code> — structured configuration and secret-reading library (<code>ConfigReader</code> + <code>SecretsSpecifier</code> log redaction) used across all <code>fogblog</code> roles.</dd>
+    <dt>UUIDv7</dt>
+    <dd>RFC 9562 time-ordered 128-bit identifier standardized across FogBlog primary keys; stored as native 16-byte <code>UUID</code> in Postgres and formatted concisely (e.g. Crockford Base32) in URLs and external tokens.</dd>
+    <dt>WebFinger</dt>
+    <dd>RFC 7033 discovery endpoint (<code>/.well-known/webfinger</code>) resolving <code>acct:&lt;handle&gt;@&lt;blog-host&gt;</code> to ActivityPub actor URLs.</dd>
+  </dl>
+
+  <h2>Domain</h2>
+  <dl>
+    <dt>blog-actor model</dt>
+    <dd>FogBlog's federation posture: ActivityPub functions strictly as a publish/follow broadcast channel with signed outbound deliveries, verified inbound <code>Follow</code>/<code>Undo</code>, blocklists, and actor kill-switches—not a microblogging social network or reply/comment thread host.</dd>
+    <dt>canonical slug</dt>
+    <dd>The single active permalink slug for a post in <code>post_slug</code> (enforced via partial unique index); historical slugs remain in <code>post_slug</code> and <code>301</code> to the canonical slug.</dd>
+    <dt>published revision</dt>
+    <dd>The immutable revision snapshot currently pointed to by a post's <code>published_revision_id</code>; exclusively drives public rendering, feeds, and the FTS search index.</dd>
+    <dt>revision snapshot</dt>
+    <dd>Immutable capture of a post's Markdown body and structured metadata, keyed by UUIDv7, enabling diffing, rollback, and asset reference pinning.</dd>
+    <dt>working draft</dt>
+    <dd>Unpublished authoring state (draft edits and autosaves) maintained separately from a post's <code>published_revision_id</code>, allowing authors to iterate on an already-published post over multiple sessions without mutating live content or search results until explicitly publishing an update.</dd>
+  </dl>
+</main>
+</div>
+</body>
+</html>

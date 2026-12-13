@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media Pipeline — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="media-pipeline.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html" aria-current="page">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Media Pipeline</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge planned">planned</span><br><span class="updated">updated 2026-12-13</span><br>
+  Upload staging, <code>ObjectStore</code> backends (S3-compatible and local filesystem), EXIF/GPS stripping, variant transcoding, Markdown asset syntax, public serving URLs, and orphan garbage collection (<code>Jobs</code>, <code>Store</code>, <code>Render</code>, <code>fogblog console</code>, <code>fogblog blog</code>, and <code>fogblog worker</code>).</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li><code>ObjectStore</code> protocol and its two backends: S3-compatible (R2/S3/RustFS, supporting path-style addressing and distinct internal vs. browser-reachable presign endpoints so SigV4 <code>Host</code> signatures and <code>PutBucketCors</code> preflights work cleanly in Compose/CI) and shared local-filesystem directory</li>
+    <li>Staging upload flow, magic-byte/dimension validation, and mandatory EXIF/GPS/XMP metadata removal before any public read path can access an asset</li>
+    <li>Responsive image &amp; animation transcoding pipeline in <code>fogblog worker</code></li>
+    <li>Storage key layout, immutable public serving URLs, and <code>&lt;picture&gt;</code> / <code>srcset</code> HTML generation (including intrinsic <code>width</code>/<code>height</code> for zero layout shift)</li>
+    <li>Markdown media reference syntax and revision-pinned orphan GC sweep</li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Two real <code>ObjectStore</code> backends (no no-op):</strong> multi-node/cloud deployments use S3-compatible storage; single-node self-hosted deployments can use a local filesystem volume shared between <code>blog</code>, <code>console</code>, and <code>worker</code>.</li>
+    <li><strong>Private staging until EXIF/GPS is stripped:</strong> raw uploads land in a non-public staging key/directory and are never exposed on public URLs before validation and metadata stripping succeed.</li>
+    <li><strong>Stable UUIDv7 asset references + staging grace lease:</strong> posts and revisions reference assets by immutable UUIDv7 asset ID (concisely string-encoded in URLs/Markdown); newly uploaded assets hold a staging grace lease so orphan GC never deletes in-flight uploads before a draft revision is saved.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Codec, animation &amp; responsive width matrix:</strong> Decide the exact v1 output formats and responsive width breakpoints (e.g. <code>400w</code>, <code>800w</code>, <code>1600w</code>, <code>2400w</code>, capped at source width without upscaling):
+      <ul>
+        <li>Evaluate browser decode coverage vs. worker CPU/RAM cost across <strong>WebP</strong>, <strong>AVIF</strong>, <strong>JPEG-XL</strong>, <strong>JPEG</strong>, <strong>PNG</strong>, and <strong>GIF</strong>—noting that JPEG-XL still lacks universal Chromium default support while <strong>animated AVIF / animated JXL</strong> encoding can consume seconds-to-minutes of CPU and gigabytes of RAM per upload.</li>
+        <li>Decide accepted input formats (e.g. JPEG, PNG, WebP, GIF, AVIF, plus whether <strong>HEIC</strong> input is supported in Linux containers given HEVC patent/licensing and <code>libheif</code> packaging constraints) and whether short animations transcode to animated WebP/MP4 loop or keep a strict frame/byte cap.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Linux container image-processing toolchain &amp; sandboxing:</strong> Swift has no native cross-platform codec library. Choose between linking <code>libvips</code> via C interop vs. invoking an isolated helper subprocess (<code>vipsthumbnail</code> / <code>ffmpeg</code>) inside <code>fogblog worker</code>:
+      <ul>
+        <li>Subprocess isolation with <code>rlimit</code> / memory caps, pixel-dimension limits (e.g. max 64 MP / max frame count), and hard timeouts prevents a malformed image or decompression bomb from crashing or OOM-killing the entire <code>fogblog worker</code> process.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Public serving URL topology (CDN bucket vs. <code>fogblog blog</code> route):</strong>
+      <ul>
+        <li>On S3/R2, derived variants can be served directly from a public bucket/CDN custom domain (e.g. <code>media.blog.example.com/&lt;asset-id&gt;/&lt;variant&gt;</code>) with <code>Cache-Control: public, max-age=31536000, immutable</code>.</li>
+        <li>On local-filesystem <code>ObjectStore</code> (or private S3 buckets without a separate media domain), <code>fogblog blog</code> must serve <code>/media/&lt;asset-id&gt;/&lt;variant&gt;</code> (streaming files with <code>immutable</code> headers so Cloudflare or a local reverse proxy caches them).</li>
+        <li>Decide whether <code>/media/...</code> relative/canonical URLs are used everywhere (with optional CDN base-URL prefix in <code>Render</code>) so switching between local-FS and S3/R2 never breaks URLs or federated HTML.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Markdown media syntax &amp; authoring metadata:</strong> The Console UI wireframe uses <code>![alt](media://&lt;asset-id&gt;)</code> as a placeholder. Decide the canonical Markdown syntax (custom <code>media://</code> URI scheme vs. <code>/media/&lt;asset-id&gt;</code> path), how optional <code>&lt;figure&gt;</code> captions, intrinsic dimensions, and focal-point/crop hints for <code>hero_asset_id</code> (<code>og:image</code> 1.91:1 cards) are represented, and how RSS/Atom and ActivityPub renderers expand relative or <code>media://</code> references into absolute HTTPS URLs (using fallback JPEG/PNG for <code>og:image</code> and conservative feed clients).</li>
+    <li><span class="badge open">open</span> <strong>Async processing states &amp; publish-before-ready behavior:</strong> Define what happens when an author drops an image into the editor and previews or hits <strong>Publish</strong> before <code>fogblog worker</code> finishes generating all variants:
+      <ul>
+        <li>Does <code>console</code> preview serve a stripped quick preview or processing placeholder?</li>
+        <li>Does <strong>Publish</strong> block/warn while referenced assets are still <code>pending</code>/<code>processing</code>, or render a stripped original fallback and automatically enqueue a <code>cdn.purge</code> for referencing posts when <code>media.process</code> transitions to <code>ready</code>?</li>
+        <li>What happens to raw staging blobs after processing completes (delete raw EXIF-bearing upload immediately vs. retain stripped lossless master for future format re-encoding)?</li>
+      </ul>
+    </li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

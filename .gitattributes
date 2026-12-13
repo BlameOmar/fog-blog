@@ -1,0 +1,13 @@
+# Enforce LF line endings for text files (matches .editorconfig)
+* text=auto eol=lf
+
+# Ensure binary assets are never modified by line-ending normalization
+*.avif binary
+*.gif binary
+*.ico binary
+*.jpeg binary
+*.jpg binary
+*.pdf binary
+*.png binary
+*.webp binary
+*.woff2 binary

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Model — FogBlog Design</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="data-model.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html">Design Hub</a></li>
+    <li><a class="next" href="data-model.html" aria-current="page">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Data Model</h1>
+  <p class="subtitle"><span class="badge brief">brief</span> <span class="badge next">next</span><br><span class="updated">updated 2026-12-13</span><br>
+  Relational schema, constraints, indices, and migration rules for FogBlog's Postgres database (<code>Store</code> target and <code>fogblog migrate</code>).</p>
+
+  <h2 id="scope">Scope &amp; responsibilities</h2>
+  <ul>
+    <li>Core content tables: <code>post</code>, <code>post_revision</code>, <code>post_slug</code>, tags, and saved <code>subfeed</code> definitions</li>
+    <li>Authoring state: separation between <code>published_revision_id</code> and unpublished working drafts / autosaves</li>
+    <li>Media metadata: <code>media_asset</code>, derived variants, staging leases, and revision/post reference tracking</li>
+    <li>Identity &amp; access: <code>app_user</code>, roles (<code>author</code>, <code>editor</code>, <code>admin</code>), server-side sessions, step-up timestamps, and hashed invite/password-reset tokens</li>
+    <li>Federation persistence: ActivityPub actors (actor metadata/handles only; signing keys live outside Postgres via <code>ActivityPubSigner</code>), followers, inbound idempotency, and domain/actor blocklists</li>
+    <li>Queue persistence: <code>job</code> table and indices supporting <a href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li>Migration runner &amp; zero-downtime expand/contract conventions</li>
+  </ul>
+
+  <h2 id="constraints">Fixed architectural constraints</h2>
+  <p>From <a href="../architecture/overview.html">Architecture Overview</a>:</p>
+  <ol>
+    <li><strong>Single-blog schema:</strong> no <code>blog_id</code> column anywhere; a single-row <code>site_config</code> (seeded by <code>fogblog bootstrap</code>) holds non-secret site metadata (title, description, default locale/timezone). Infrastructure credentials live in 12-factor environment/secret config, never in Postgres.</li>
+    <li><strong>No ORM:</strong> raw SQL encapsulated in typed <code>PostgresNIO</code> repositories; schema changes ship as versioned <code>.sql</code> files applied by <code>fogblog migrate</code>.</li>
+    <li><strong>DB metadata is canonical:</strong> Markdown bodies contain no front matter. Title, summary, timestamps, tags, <code>kind</code> (<code>post</code> | <code>recipe</code>), and <code>hero_asset_id</code> are stored as structured columns on revision snapshots / posts.</li>
+    <li><strong>Published-only public reads &amp; FTS:</strong> public views, feeds, and the Postgres <code>tsvector</code> + GIN search index reflect <strong>only</strong> a post's current <code>published_revision_id</code>—never an in-progress working draft.</li>
+    <li><strong>Canonical slug invariant:</strong> <code>post_slug</code> maps historical and current slugs to a post, with a partial unique index guaranteeing at most one canonical slug per post; non-canonical rows <code>301</code> to the canonical slug.</li>
+    <li><strong>UUIDv7 primary keys &amp; zero reversible DB secrets:</strong> all primary entity identifiers (posts, revisions, assets, users, AP actors/objects, jobs) use RFC 9562 <strong>UUIDv7</strong> stored as native 16-byte <code>UUID</code> in Postgres. Passwords (<code>argon2id</code>) and session/invite/reset tokens (SHA-256) are stored only as one-way hashes, while ActivityPub signing keys live outside Postgres behind <code>ActivityPubSigner</code> / <code>swift-configuration</code> secrets.</li>
+  </ol>
+
+  <h2 id="open">Open design questions &amp; concerns</h2>
+  <ol>
+    <li><span class="badge open">open</span> <strong>Compact string encoding for UUIDv7 at URL/API boundaries:</strong> Primary keys are standardized on 16-byte <strong>UUIDv7</strong> (<code>UUID</code> in Postgres). Decide the canonical external string encoding for URLs, cursors, media references, and ActivityPub object URIs—e.g., <strong>26-char Crockford Base32</strong> over big-endian 128-bit bytes (ULID alphabet/length, case-insensitive, URL-safe, and preserves lexicographic time ordering) vs. <strong>22-char Base64url</strong> vs. whether optional type prefixes (<code>m_01K...</code>, <code>rev_01K...</code>) are stripped at parse time.</li>
+    <li><span class="badge open">open</span> <strong>Working-draft &amp; autosave schema:</strong> Define how unpublished edits on an already-published post are stored relative to <code>post_revision</code>. Specifically:
+      <ul>
+        <li>Does <code>post</code> hold both <code>published_revision_id</code> (nullable) and <code>draft_revision_id</code> (nullable), plus a mutable autosave buffer table—or are autosaves flagged rows in <code>post_revision</code>?</li>
+        <li>How does optimistic concurrency (<code>baseRevision</code>) interact with per-user or shared autosaves if an <code>editor</code> opens a post with an active <code>author</code> autosave, or if a user's 12h session expires before committing an autosave?</li>
+        <li>Because Postgres generated columns (<code>GENERATED ALWAYS AS ... STORED</code>) cannot reference another table (<code>post_revision</code>), decide whether the FTS <code>tsvector</code> lives on <code>post_revision</code> (queried via join on <code>post.published_revision_id</code>) or is denormalized onto <code>post</code> whenever <code>published_revision_id</code> updates.</li>
+      </ul>
+    </li>
+    <li><span class="badge open">open</span> <strong>Timestamp &amp; timezone model:</strong> Authoring UI displays editable post dates and supports future scheduled publishing. Specify distinct <code>TIMESTAMPTZ</code> columns and rules for <code>created_at</code>, <code>first_published_at</code>, <code>published_revision_at</code> (or Atom <code>&lt;updated&gt;</code>), author-editable display/backdate timestamp (<code>displayed_at</code> vs. <code>published_at</code> sort key), <code>scheduled_for</code>, and how author/site timezone preferences format timestamps in Console and SSR HTML.</li>
+    <li><span class="badge open">open</span> <strong>Slug validation, reserved namespaces &amp; reassignment:</strong> Define slug character rules, max length, and reserved path guards (preventing collisions with <code>/post/&lt;slug&gt;/rev/&lt;id&gt;</code> or internal prefixes). Decide what happens when Post B wants to claim a retired slug previously owned by Post A, or when a draft's slug changes before its first publication (draft slug edits prior to first publish should not leave permanent <code>301</code> tombstones).</li>
+    <li><span class="badge open">open</span> <strong>Subfeed tag algebra &amp; publish-time matching:</strong> Subfeeds filter by tag include/exclude sets. Specify whether <code>include_tags</code> uses <code>ANY</code> (<code>OR</code>) or <code>ALL</code> (<code>AND</code>) matching (or a configurable mode), tag normalization rules (lowercase ASCII/Unicode slug, whitespace/punctuation rules), and how publish/edit efficiently computes the union of affected <code>subfeed</code> rows (for <code>Cache-Tag</code> purging and potential subfeed ActivityPub actors).</li>
+    <li><span class="badge open">open</span> <strong>Recipe v1 schema seam:</strong> <code>README.md</code> and Overview §4 commit to shipping the recipe schema seam in v1 (<code>kind = 'recipe'</code> + auto-tag <code>recipe</code>) while deferring recipe UI/JSON-LD presentation to post-v1. Decide whether v1 reserves only the <code>kind</code> enum/check constraint (adding recipe tables/columns in a post-v1 <code>ADD COLUMN</code> migration) or also reserves a nullable <code>recipe_metadata JSONB</code> column on <code>post_revision</code> now.</li>
+    <li><span class="badge open">open</span> <strong>Asset reference tracking &amp; staging lease:</strong> Define the relational reference graph (<code>revision_asset</code> extracted from Markdown AST on save + <code>hero_asset_id</code> + user avatars) and the <code>staged_until</code> lease column on <code>media_asset</code> so orphan GC cannot delete newly uploaded assets before the author saves a draft revision.</li>
+    <li><span class="badge open">open</span> <strong>Expand/contract migration policy (&amp; post-v1 MFA secret seam):</strong> With ActivityPub signing keys moved out of Postgres to <code>ActivityPubSigner</code> / <code>swift-configuration</code>, v1 stores zero reversible secrets in Postgres (note: post-v1 TOTP MFA would reintroduce encrypted secret material unless WebAuthn passkeys alone are used). Document the expand/contract <code>.sql</code> migration rules required so <code>fogblog migrate</code> never breaks running <code>blog</code>/<code>console</code>/<code>worker</code> replicas during a rolling deploy.</li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

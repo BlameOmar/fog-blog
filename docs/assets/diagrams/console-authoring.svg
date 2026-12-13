@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" role="img" aria-label="Console authoring screen wireframe">
+  <style>
+    :root {
+      --bg: #f4faff;
+      --base1: #e6f3fe;
+      --base2: #d8edf3;
+      --base3: #c3dbe2;
+      --fg: #191b1d;
+      --muted: #63676a;
+      --accent: #4f5ed0;
+      --accent-tint: rgba(79, 94, 208, 0.10);
+      --accent-2: #007389;
+      --ok: #006b27;
+      --grid: rgba(25, 27, 29, 0.05);
+      --frame: rgba(99, 103, 106, 0.30);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1215;
+        --base1: #141e26;
+        --base2: #18292e;
+        --base3: #263c42;
+        --fg: #e4e6e9;
+        --muted: #979a9d;
+        --accent: #97abff;
+        --accent-tint: rgba(151, 171, 255, 0.14);
+        --accent-2: #00c5e9;
+        --ok: #6dd17f;
+        --grid: rgba(228, 230, 233, 0.05);
+        --frame: rgba(151, 154, 157, 0.25);
+      }
+    }
+    svg {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    text { fill: var(--fg); }
+    .plate { fill: var(--bg); }
+    .grid-line { fill: none; stroke: var(--grid); stroke-width: 1; }
+    .ah { fill: var(--muted); }
+    .lbl { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+    .sub { font-size: 11.5px; fill: var(--muted); }
+    .cap { font-size: 12px; fill: var(--muted); font-style: italic; }
+    .elbl { font-size: 11px; fill: var(--muted); }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .fg { fill: var(--fg); }
+    .ac { fill: var(--accent); }
+    .ac2 { fill: var(--accent-2); }
+    .ok { fill: var(--ok); }
+    .dot { fill: none; stroke: var(--muted); stroke-width: 1.25; }
+    .urlbar { fill: var(--base1); stroke: var(--base3); stroke-width: 1; }
+    .edge-dash { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+    .box-accent { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.25; }
+    .wire-shell { fill: var(--bg); stroke: var(--base3); stroke-width: 1.25; }
+    .wire { fill: var(--base1); stroke: var(--base3); stroke-width: 1.25; }
+    .wire-fill { fill: var(--base2); stroke: none; }
+    .wire-rail { fill: var(--base1); stroke: none; }
+    .wire-dark { fill: var(--base2); stroke: none; }
+    .rule { stroke: var(--base3); stroke-width: 1; }
+    .frame { fill: none; stroke: var(--frame); stroke-width: 1; }
+  </style>
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path class="grid-line" d="M28,0 H0 V28"/>
+    </pattern>
+    <marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <!-- backdrop plate -->
+  <rect class="plate" width="980" height="560"/>
+  <rect width="980" height="560" fill="url(#grid)"/>
+  <rect class="frame" x="8" y="8" width="964" height="544"/>
+  <!-- browser frame -->
+  <rect class="wire-shell" rx="10" x="10" y="10" width="960" height="540"/>
+  <rect class="wire-dark" rx="10" x="10" y="10" width="960" height="40"/>
+  <circle class="dot" cx="34" cy="30" r="5.5"/>
+  <circle class="dot" cx="54" cy="30" r="5.5"/>
+  <circle class="dot" cx="74" cy="30" r="5.5"/>
+  <rect class="urlbar" rx="4" x="110" y="19" width="380" height="22"/>
+  <text class="sub" x="122" y="34" font-size="12">console.blog.example.com/posts/01J9X.../edit</text>
+  <!-- sidebar -->
+  <rect class="wire-rail" x="10" y="50" width="150" height="500"/>
+  <text class="lbl" x="30" y="82">FogBlog</text>
+  <text class="sub" x="30" y="120">· Posts</text>
+  <text class="ac" x="30" y="145" font-size="13" font-weight="700">&gt; Editor</text>
+  <text class="sub" x="30" y="170">· Media</text>
+  <text class="sub" x="30" y="195">· Subfeeds</text>
+  <text class="sub" x="30" y="220">· Team &amp; Invites</text>
+  <text class="sub" x="30" y="245">· Federation</text>
+  <text class="sub" x="30" y="270">· Jobs &amp; Settings</text>
+  <text class="sub" x="30" y="520">omar (admin) · sign out</text>
+  <!-- header bar -->
+  <rect class="wire-rail" x="160" y="50" width="810" height="44"/>
+  <text class="sub fg" x="180" y="77">Live · working draft autosaved 2m ago</text>
+  <rect class="wire" rx="6" x="678" y="58" width="72" height="28"/>
+  <text x="714" y="77" font-size="12" text-anchor="middle">Preview</text>
+  <rect class="wire" rx="6" x="758" y="58" width="86" height="28"/>
+  <text x="801" y="77" font-size="12" text-anchor="middle">Save draft</text>
+  <rect class="box-accent" rx="8" x="852" y="58" width="102" height="28"/>
+  <text class="ac" x="903" y="77" font-size="12" text-anchor="middle" font-weight="700">Publish ▾</text>
+  <!-- metadata rail -->
+  <text class="cap" x="180" y="120">Metadata (canonical)</text>
+  <rect class="wire" rx="6" x="175" y="130" width="185" height="30"/>
+  <text class="sub" x="183" y="149">title: Harbour Lights</text>
+  <rect class="wire" rx="6" x="175" y="168" width="185" height="30"/>
+  <text class="sub" x="183" y="187">slug: harbour-lights ✓</text>
+  <rect class="wire" rx="6" x="175" y="206" width="185" height="30"/>
+  <text class="sub" x="183" y="225">date: 2026-11-30 09:00 UTC</text>
+  <rect class="wire" rx="6" x="175" y="244" width="185" height="30"/>
+  <text class="sub" x="183" y="263">tags: travel +lights ✕</text>
+  <rect class="wire" rx="6" x="175" y="282" width="185" height="30"/>
+  <text class="sub" x="183" y="301">kind: post ▾</text>
+  <rect class="wire" rx="6" x="175" y="320" width="185" height="46"/>
+  <text class="sub" x="183" y="338">summary:</text>
+  <text class="sub" x="183" y="356">a two-line abstract…</text>
+  <rect class="wire" rx="6" x="175" y="374" width="185" height="56"/>
+  <rect class="wire-fill" rx="4" x="182" y="381" width="44" height="42"/>
+  <text class="sub" x="236" y="398">hero image</text>
+  <text class="sub" x="236" y="414">drop / browse</text>
+  <text class="cap" x="180" y="465">Revisions · 14</text>
+  <text class="sub" x="180" y="485">o draft, 12:41</text>
+  <text class="ok" x="180" y="502" font-size="11.5" font-weight="600">* live, 09:12</text>
+  <text class="sub" x="180" y="519">o Nov 28 …</text>
+  <!-- editor -->
+  <rect class="wire" rx="6" x="372" y="110" width="300" height="420"/>
+  <rect class="wire-fill" x="372" y="110" width="300" height="28"/>
+  <text class="mono sub" x="384" y="129">B  I  H2  "  link  code  #fn  table</text>
+  <text class="mono fg" x="388" y="162" font-size="12">## The last ferry</text>
+  <text class="mono sub" x="388" y="184">The harbour master keeps a</text>
+  <text class="mono sub" x="388" y="200">log of every light in the bay…</text>
+  <text class="mono sub" x="388" y="230">```swift</text>
+  <text class="mono sub" x="388" y="246">for beacon in bay {</text>
+  <text class="mono sub" x="388" y="262">    beacon.blink()</text>
+  <text class="mono sub" x="388" y="278">}</text>
+  <text class="mono sub" x="388" y="294">```</text>
+  <text class="mono ac2" x="388" y="324" font-size="11.5">![masthead](media://m-01J…)</text>
+  <text class="mono sub" x="388" y="352">The recipe below uses the</text>
+  <text class="mono sub" x="388" y="368">same lemon…</text>
+  <line class="rule" x1="372" y1="530" x2="672" y2="530"/>
+  <text class="cap" x="384" y="546">&lt;fog-editor hx-morph-skip&gt; · body Markdown only</text>
+  <!-- preview -->
+  <rect class="wire" rx="6" x="684" y="110" width="276" height="420"/>
+  <rect class="wire-fill" x="684" y="110" width="276" height="28"/>
+  <text class="sub" x="696" y="129">Preview (hx-ignore) · desktop ▾</text>
+  <text class="fg" x="700" y="166" font-size="15" font-weight="700">Harbour Lights</text>
+  <text class="sub" x="700" y="184">Nov 30 · omar · travel, lights</text>
+  <rect class="wire-fill" rx="4" x="700" y="196" width="244" height="60"/>
+  <text class="cap" x="822" y="230" text-anchor="middle">hero</text>
+  <text class="sub" x="700" y="278">The harbour master keeps a log of</text>
+  <text class="sub" x="700" y="294">every light in the bay…</text>
+  <rect class="wire-fill" rx="4" x="700" y="308" width="244" height="66"/>
+  <text class="mono" x="710" y="330" font-size="11">for beacon in bay {</text>
+  <text class="mono" x="710" y="346" font-size="11">  beacon.blink()</text>
+  <text class="cap" x="710" y="366">← server-highlighted HTML</text>
+  <rect class="wire-fill" rx="4" x="700" y="386" width="244" height="70"/>
+  <text class="cap" x="822" y="424" text-anchor="middle">picture / variant srcset</text>
+  <path class="edge-dash" d="M672,320 C678,320 678,320 684,320" marker-end="url(#ah4)"/>
+  <text class="elbl" x="822" y="546" text-anchor="middle">production Render pipeline isolated inside hx-ignore</text>
+</svg>

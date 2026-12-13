@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Hub — FogBlog</title>
+<link rel="stylesheet" href="../assets/docs.css">
+<meta name="dcterms.source" content="index.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="../index.html">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="../architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="index.html" aria-current="page">Design Hub</a></li>
+    <li><a class="next" href="data-model.html">Data Model</a></li>
+    <li><a class="next" href="jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="../glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Design Hub</h1>
+  <p class="subtitle"><span class="badge living">living</span><br><span class="updated">updated 2026-12-13</span><br>
+  Downstream subsystem specifications governed by the <a href="../architecture/overview.html">Architecture Overview</a>.
+  Every subsystem has its own Markdown and HTML sibling pair under <code>docs/design/</code> so architectural
+  constraints, wireframes, and <span class="badge open">open</span> design questions live in the exact document
+  that will grow into the implementation spec.</p>
+
+  <h2>Subsystem Documents</h2>
+  <div class="cards">
+    <div class="card" id="data-model">
+      <h3><a href="data-model.html">Data Model</a> <span class="badge brief">brief</span> <span class="badge next">next</span></h3>
+      <p>Postgres tables, indices, UUIDv7 &amp; string-encoding conventions, working-draft vs. <code>published_revision_id</code>,
+      <code>post_slug</code>, FTS, asset references, expand/contract migrations (<code>Store</code>).</p>
+    </div>
+    <div class="card" id="jobs-worker">
+      <h3><a href="jobs-worker.html">Jobs &amp; Worker</a> <span class="badge brief">brief</span> <span class="badge next">next</span></h3>
+      <p>Lease-based <code>JobQueue</code>, crash reaper, queue isolation, scheduled publishing, retry/DLQ,
+      outbound SSRF guard, <code>Mailer</code> dispatch (<code>Jobs</code>, <code>fogblog worker</code>).</p>
+    </div>
+    <div class="card" id="console-surface">
+      <h3><a href="console-surface.html">Console Surface</a> <span class="badge brief">brief</span> <span class="badge next">next</span></h3>
+      <p><code>fogblog console</code> routes, htmx 4 fragment &amp; non-2xx status contract, RBAC matrix,
+      CSRF + step-up re-auth, backend-agnostic upload endpoints, admin ops views.</p>
+    </div>
+    <div class="card" id="console-ui">
+      <h3><a href="console-ui.html">Console UI</a> <span class="badge draft">draft</span></h3>
+      <p>Console IA, screen wireframes, <code>&lt;fog-editor&gt;</code> custom-element architecture,
+      browser prototype gates, conflict &amp; media-library UX (<code>web/</code>).</p>
+    </div>
+    <div class="card" id="render-layer">
+      <h3><a href="render-layer.html">Render Layer</a> <span class="badge brief">brief</span> <span class="badge planned">planned</span></h3>
+      <p><code>Template</code> DSL, Markdown AST &amp; SSR syntax highlighting, Atom paging, browser vs. CDN caching,
+      single-tag query caching, CSP &amp; SEO (<code>Render</code>, <code>fogblog blog</code>).</p>
+    </div>
+    <div class="card" id="media-pipeline">
+      <h3><a href="media-pipeline.html">Media Pipeline</a> <span class="badge brief">brief</span> <span class="badge planned">planned</span></h3>
+      <p>S3 + local-FS <code>ObjectStore</code> flows, staging &amp; EXIF/GPS stripping, codec/width matrix,
+      Linux image toolchain &amp; sandboxing, media syntax &amp; serving URLs.</p>
+    </div>
+    <div class="card" id="activitypub">
+      <h3><a href="activitypub.html">ActivityPub</a> <span class="badge brief">brief</span> <span class="badge planned">planned</span></h3>
+      <p>Author + blog/subfeed actors, <code>Article</code> vs. <code>Note</code> representation,
+      <code>Update</code>/<code>Delete</code> lifecycle, <code>sharedInbox</code> fan-out, HTTP Signatures &amp;
+      Authorized Fetch (<code>ActivityPub</code>).</p>
+    </div>
+  </div>
+
+  <h2>Design dependency order</h2>
+  <figure>
+    <img src="../assets/diagrams/design-deps.svg" alt="Subsystem design dependency graph: Overview feeds Data Model and Jobs &amp; Worker, which feed Console Surface, Render Layer, Console UI, Media Pipeline, and ActivityPub">
+    <figcaption><code>Data Model</code> and <code>Jobs &amp; Worker</code> lock storage and asynchronous execution primitives first; <code>Console Surface</code> and <code>Render Layer</code> define the HTTP/htmx and HTML rendering contracts on top; <code>Console UI</code>, <code>Media Pipeline</code>, and <code>ActivityPub</code> plug into both.</figcaption>
+  </figure>
+
+  <h2>Cross-cutting rules for design specs</h2>
+  <ol>
+    <li><strong>Markdown/HTML parity:</strong> every page under <code>docs/design/</code> is a <code>.md</code>/<code>.html</code> sibling pair sharing <code>&lt;nav class="site"&gt;</code> and <code>../assets/docs.css</code>. Flow/dependency diagrams use Mermaid in <code>.md</code> and blueprint SVGs in <code>../assets/diagrams/</code> in <code>.html</code>; UI mockups live as blueprint SVGs referenced from both.</li>
+    <li><strong>Explicit <span class="badge open">open</span> markers:</strong> never paper over an unresolved protocol edge case, browser quirk, or operational limit with confident prose. Tag it <span class="badge open">open</span> inline with the concrete options and risks until settled.</li>
+    <li><strong>Promote status honestly:</strong> a document moves from <span class="badge brief">brief</span> → <span class="badge draft">draft</span> once concrete schemas/routes/flows are written, and from <span class="badge draft">draft</span> → <span class="badge settled">settled</span> only when zero <span class="badge open">open</span> questions remain in the file.</li>
+  </ol>
+</main>
+</div>
+</body>
+</html>

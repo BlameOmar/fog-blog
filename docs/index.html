@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FogBlog — Documentation</title>
+<link rel="stylesheet" href="assets/docs.css">
+<meta name="dcterms.source" content="index.md">
+</head>
+<body>
+<div class="wrap">
+<nav class="site">
+  <div class="brand">FogBlog <small>architecture &amp; design docs</small></div>
+  <ul>
+    <li><a href="index.html" aria-current="page">Home</a></li>
+    <li class="group">Architecture</li>
+    <li><a class="draft" href="architecture/overview.html">System Overview</a></li>
+    <li class="group">Design</li>
+    <li><a href="design/index.html">Design Hub</a></li>
+    <li><a class="next" href="design/data-model.html">Data Model</a></li>
+    <li><a class="next" href="design/jobs-worker.html">Jobs &amp; Worker</a></li>
+    <li><a class="next" href="design/console-surface.html">Console Surface</a></li>
+    <li><a class="draft" href="design/console-ui.html">Console UI</a></li>
+    <li><a class="planned" href="design/render-layer.html">Render Layer</a></li>
+    <li><a class="planned" href="design/media-pipeline.html">Media Pipeline</a></li>
+    <li><a class="planned" href="design/activitypub.html">ActivityPub</a></li>
+  </ul>
+  <ul>
+    <li><a href="glossary.html">Glossary</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>FogBlog Documentation</h1>
+  <p class="subtitle"><span class="badge living">living</span><br><span class="updated">updated 2026-12-13</span><br>
+  Cloud-native mini-blog — Swift + Hummingbird backend, zero-tracking SSR public site, htmx authoring console, Atom syndication, and ActivityPub federation.</p>
+
+  <div class="callout note">
+    <strong>Every page is a Markdown/HTML sibling pair with no build step.</strong>
+    The Markdown file is canonical (GitHub-readable, with Mermaid diagrams); the sibling <code>.html</code>
+    file is the browsable presentation, embedding shared blueprint SVGs under <code>assets/diagrams/</code>.
+    Keep prose, status badges, navigation links, and diagrams in lockstep whenever a page changes.
+  </div>
+
+  <h2>Core Pages</h2>
+  <div class="cards">
+    <div class="card">
+      <h3><a href="architecture/overview.html">System Overview</a> <span class="badge draft">draft</span></h3>
+      <p>Single binary, service roles (<code>blog</code>, <code>console</code>, <code>worker</code>, optional
+      <code>activitypub</code>), Postgres-centric data &amp; job plane, technology stack, content/working-draft
+      model, routes, caching, media, auth, ActivityPub, 12-factor configuration, and the v1 scope cut line.</p>
+    </div>
+    <div class="card">
+      <h3><a href="design/index.html">Design Hub</a> <span class="badge living">living</span></h3>
+      <p>Index and dependency order for the seven subsystem design specs:
+      <a href="design/data-model.html">Data Model</a>,
+      <a href="design/jobs-worker.html">Jobs &amp; Worker</a>,
+      <a href="design/console-surface.html">Console Surface</a>,
+      <a href="design/console-ui.html">Console UI</a>,
+      <a href="design/render-layer.html">Render Layer</a>,
+      <a href="design/media-pipeline.html">Media Pipeline</a>, and
+      <a href="design/activitypub.html">ActivityPub</a>.</p>
+    </div>
+    <div class="card">
+      <h3><a href="glossary.html">Glossary</a> <span class="badge living">living</span></h3>
+      <p>Project vocabulary: document statuses, work-queue markers, services, technologies, and domain terms.</p>
+    </div>
+  </div>
+
+  <h2>The system at a glance</h2>
+  <figure>
+    <img src="assets/diagrams/topology.svg" alt="FogBlog system topology: one binary, service roles, Postgres, ObjectStore, Mailer, and Cloudflare/proxy edge">
+    <figcaption>One container image and one <code>fogblog</code> executable expose distinct HTTP service roles plus a background worker draining the transactional Postgres job queue.</figcaption>
+  </figure>
+
+  <h2>How to use these docs</h2>
+  <ul>
+    <li><strong>On GitHub / in editors:</strong> read the canonical <code>.md</code> files; Mermaid diagrams render natively.</li>
+    <li><strong>In a browser:</strong> open any <code>.html</code> sibling directly (<code>file://</code> works; light/dark theme follows system preferences).</li>
+    <li><strong>Local static server (optional):</strong> <code>python3 -m http.server -d docs</code> for relative-link verification.</li>
+    <li><strong>Sync discipline:</strong> edit Markdown first, then mirror text, badges, <code>updated</code> date, <code>&lt;nav class="site"&gt;</code> entries, and Mermaid ↔ <code>assets/diagrams/*.svg</code> plates into the <code>.html</code> sibling. Every <span class="badge open">open</span> marker must state the concrete risk or tradeoff to resolve rather than hand-waving an undecided mechanism as settled.</li>
+  </ul>
+</main>
+</div>
+</body>
+</html>
